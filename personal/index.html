@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https://github.com; connect-src 'none'">
 <title>本地数据 - Token 用量</title>
 <style>
 /* Palette and layout copied from the original Tokens web UI
@@ -115,6 +115,72 @@ th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute
 .bar{height:8px;background:var(--muted);border-radius:4px;overflow:hidden;margin:6px 0 14px}
 .bar i{display:block;height:100%;background:var(--primary)}
 footer{border-top:1px solid var(--border);padding:20px 16px;text-align:center;font-size:13px;color:var(--muted-foreground)}
+/* Profile panel, mirroring web/src/components/profile/ProfileView.tsx */
+:root{--chart-1:oklch(.5461 .1445 250);--chart-2:oklch(.6 .118 184);--chart-3:oklch(.646 .135 70);--chart-4:oklch(.55 .15 320);--chart-5:oklch(.62 .13 145)}
+html.dark{--chart-1:oklch(.6845 .1298 245);--chart-2:oklch(.696 .117 184);--chart-3:oklch(.769 .128 70);--chart-4:oklch(.68 .14 320);--chart-5:oklch(.72 .12 145)}
+.profile{padding-top:8px}
+.identity{display:flex;flex-direction:column;gap:20px}
+@media(min-width:640px){.identity{flex-direction:row;align-items:flex-start;justify-content:space-between}}
+.who{display:flex;align-items:flex-start;gap:16px;min-width:0}
+.avatar{width:64px;height:64px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
+background:var(--muted);font-size:18px;font-weight:600;overflow:hidden}
+@media(min-width:640px){.avatar{width:80px;height:80px}}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.who h1{font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:640px){.who h1{font-size:24px}}
+.namerow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.badge2{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:999px;
+padding:2px 10px;font-size:12px;font-weight:500;background:var(--secondary)}
+.handle{font-size:14px;color:var(--muted-foreground)}
+.meta{font-size:12px;color:var(--muted-foreground);display:flex;flex-wrap:wrap;gap:4px 12px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.btn.sm{height:32px;padding:0 12px;font-size:13px}
+.headline{display:grid;grid-template-columns:repeat(2,1fr);gap:24px}
+@media(min-width:640px){.headline{grid-template-columns:repeat(4,1fr)}}
+.hstat{display:flex;flex-direction:column;gap:6px}
+.hstat small{font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.05em;color:var(--muted-foreground)}
+.hstat strong{font-size:20px;line-height:1;font-weight:500}
+@media(min-width:640px){.hstat strong{font-size:24px}}
+.hstat span{font-size:12px;color:var(--muted-foreground)}
+.composition{margin-top:20px;display:flex;flex-direction:column;gap:12px}
+.compbar{display:flex;height:6px;width:100%;overflow:hidden;border-radius:999px}
+.compbar i{display:block;height:100%}
+.complegend{display:flex;flex-wrap:wrap;gap:8px 24px;margin:0}
+.complegend div{display:flex;align-items:center;gap:8px;font-size:12px}
+.complegend dt{color:var(--muted-foreground)}.complegend dd{margin:0;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.todaycard{margin-top:32px;overflow:hidden;border:1px solid var(--border);border-radius:8px;background:var(--card)}
+.todayhead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 24px;
+border-bottom:1px solid var(--border);padding:12px 16px}
+@media(min-width:640px){.todayhead{padding:12px 20px}}
+.toggle{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.toggle button{height:32px;padding:0 10px;font-size:12px;border:0;background:var(--card);color:var(--muted-foreground)}
+.toggle button.on{background:var(--accent);color:var(--foreground);font-weight:500}
+.todaybody{padding:16px 20px;display:flex;flex-direction:column;gap:16px}
+.figs{display:flex;flex-wrap:wrap;gap:12px 32px}
+.fig{display:flex;align-items:baseline;gap:8px}
+.fig small{font-size:12px;color:var(--muted-foreground)}
+.fig strong{font-size:18px;line-height:1;font-weight:500}
+@media(min-width:640px){.fig strong{font-size:20px}}
+.detailhead{margin-top:36px;display:flex;align-items:center;justify-content:space-between;gap:12px;
+border-bottom:1px solid var(--border);padding-bottom:12px}
+.detailhead>span{font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.05em;color:var(--muted-foreground)}
+.sections{margin-top:32px;display:flex;flex-direction:column;gap:48px}
+.section{display:flex;flex-direction:column;gap:16px}
+.section>h2,details.section>summary{font-size:14px;font-weight:600;letter-spacing:-.01em}
+details.section>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+details.section>summary::-webkit-details-marker{display:none}
+details.section>summary::before{content:"›";color:var(--muted-foreground);transition:transform .15s;font-size:16px}
+details.section[open]>summary::before{transform:rotate(90deg)}
+.clientchips{display:flex;flex-wrap:wrap;gap:8px}
+.clientchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);
+border-radius:6px;padding:6px 10px;font-size:14px}
+.habitgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px}
+.weekbars{display:flex;align-items:flex-end;gap:12px;height:120px;margin-top:12px}
+.weekbars figure{flex:1;margin:0;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+.weekbars i{display:block;width:100%;max-width:44px;background:var(--chart-1);border-radius:4px 4px 0 0;min-height:2px}
+.weekbars figcaption{font-size:12px;color:var(--muted-foreground)}
+.modeltable{overflow:hidden;border:1px solid var(--border);border-radius:8px}
 </style></head><body>
 <header class="nav"><nav aria-label="主导航">
 <a class="brand" href="#" aria-label="Tokens 首页">
@@ -130,8 +196,8 @@ footer{border-top:1px solid var(--border);padding:20px 16px;text-align:center;fo
 <button class="iconbtn" id="theme" aria-label="切换主题"></button>
 </div></nav></header>
 <main id="main-content"><div class="wrap">
-<header><h1>本地查看器</h1><p class="desc">在本地查看你的 Token 用量数据，无需提交</p></header>
-<div class="sep"></div>
+<header id="pageHead"><h1>本地查看器</h1><p class="desc">在本地查看你的 Token 用量数据，无需提交</p></header>
+<div class="sep" id="pageSep"></div>
 <div id="empty">
 <div style="margin-bottom:24px"><h2>加载 Token 用量数据</h2>
 <p class="intro">拖入或选择文件，支持 JSON、JSONL、CSV、TSV、XML、XLSX、ZIP、GZ、TXT、LOG 多种格式，可多选合并；也可以粘贴来自 <code>tokens graph</code> 命令的 JSON，或加载示例数据。全部在本地处理，不上传。</p></div>
@@ -149,20 +215,50 @@ footer{border-top:1px solid var(--border);padding:20px 16px;text-align:center;fo
 <li>把导出文件拖到上方，或复制 JSON 输出并粘贴到上方</li>
 <li>数据只保存在浏览器本地存储里，不会提交到排行榜</li></ol></div>
 </div>
-<div id="loaded" class="loaded" hidden>
-<section class="panel summary"><div class="line">
-<span class="muted">数据已加载：</span><span class="mono semibold" id="range"></span>
-<span class="divider">|</span><span class="mono semibold primary" id="costTotal"></span>
-<span class="divider">|</span><span class="muted" id="activeDays"></span>
-<button class="btn outline mlauto" id="reset">加载其他数据</button></div></section>
-<section class="graphcard">
+<div id="loaded" class="profile" hidden>
+<header class="identity">
+<div class="who">
+<div class="avatar" id="avatar">CA</div>
+<div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+<div class="namerow"><h1 id="displayName">Carterbots</h1>
+<span class="badge2">包含导入的历史数据</span></div>
+<span class="handle mono" id="handle">@Carterbots</span>
+<div class="meta"><span id="joined"></span><span aria-hidden="true">·</span><span id="updated"></span></div>
+</div></div>
+<div class="actions">
+<button class="btn sm" id="embedBtn">嵌入</button>
+<button class="btn outline sm" id="shareBtn">分享</button>
+<a class="btn outline sm" href="https://github.com/Carterbots" target="_blank" rel="noopener">GitHub</a>
+<button class="btn outline sm" id="reset">加载其他数据</button>
+</div></header>
+<div class="sep"></div>
+<section class="headline" id="headline" aria-label="总计"></section>
+<div class="composition" id="composition"></div>
+<section class="todaycard" id="todayCard"></section>
+<div class="detailhead"><span>用量明细</span>
+<div class="toggle" id="periodToggle" role="group" aria-label="时间范围">
+<button data-period="all" class="on">全部时间</button><button data-period="month">本月</button><button data-period="week">本周</button>
+</div></div>
+<div class="sections">
+<section class="section"><h2>贡献</h2>
+<div class="graphcard">
 <div class="controls" id="controls"></div>
 <div class="graphscroll"><div class="months" id="months"></div><div class="heat" id="heat"></div></div>
 <div class="legend">少 <i style="background:var(--graph-empty)"></i><i style="background:var(--grade1)"></i><i style="background:var(--grade2)"></i><i style="background:var(--grade3)"></i><i style="background:var(--grade4)"></i> 多
 <span class="mlauto mono" id="graphTotal"></span></div>
-</section>
+</div>
 <section class="panel summary" id="breakdown" hidden></section>
-<section class="stats" id="stats"></section>
+</section>
+<section class="section"><h2>用量</h2>
+<div class="graphcard" style="padding:16px 20px"><canvas id="usageChart" width="760" height="220" style="width:100%;height:220px"></canvas></div>
+</section>
+<section class="section"><h2>Token 构成</h2><div id="tokenBreakdown"></div></section>
+<section class="section"><h2>习惯</h2><div id="habits"></div></section>
+<details class="section" open><summary>模型</summary>
+<div class="modeltable" style="margin-top:16px"><table id="modelTable"></table></div></details>
+<section class="section"><h2>客户端</h2><div class="clientchips" id="clientChips"></div></section>
+</div>
+<div class="sep"></div>
 <div class="row">
 <label style="margin:0">开始 <input type="date" id="from"></label>
 <label style="margin:0">结束 <input type="date" id="to"></label>
@@ -171,10 +267,7 @@ footer{border-top:1px solid var(--border);padding:20px 16px;text-align:center;fo
 <button class="btn outline" id="exportJson">导出 JSON</button>
 <button class="btn outline" id="more">继续导入文件</button>
 <span class="muted" id="msg"></span></div>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px">
-<section class="stats"><h3>按模型</h3><div id="byModel"></div></section>
-<section class="stats"><h3>按客户端</h3><div id="byClient"></div></section></div>
-<section class="stats"><h3>明细</h3><div style="overflow:auto"><table id="table"></table></div></section>
+<section class="stats" style="margin-top:24px"><h3>明细</h3><div style="overflow:auto"><table id="table"></table></div></section>
 </div>
 </div></main>
 <footer>Tokens 个人版 · 基于 missuo/tokens · 本地处理，不上传</footer>
@@ -308,39 +401,88 @@ async function parseFile(name,bytes){
 const fmt=n=>Math.round(n).toLocaleString("zh-CN");
 const money=n=>"$"+n.toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const compact=n=>n>=1e9?(n/1e9).toFixed(2)+"B":n>=1e6?(n/1e6).toFixed(2)+"M":n>=1e3?(n/1e3).toFixed(1)+"K":fmt(n);
-let yearFilter="",clientFilter="",selectedDate=null;
+let yearFilter="",clientFilter="",selectedDate=null,period="all",todayChoice="today";
+const PARTS=[["input","输入","var(--chart-1)"],["output","输出","var(--chart-2)"],
+["cacheRead","缓存读取","var(--chart-3)"],["cacheWrite","缓存写入","var(--chart-4)"],
+["reasoning","推理","var(--chart-5)"]];
+function periodRows(rows){
+ if(period==="all")return rows;
+ const now=new Date();let start;
+ if(period==="month")start=new Date(now.getFullYear(),now.getMonth(),1);
+ else{start=new Date(now);start.setDate(now.getDate()-((now.getDay()+6)%7))}
+ const iso=start.toISOString().slice(0,10);
+ return rows.filter(r=>r.date>=iso)}
 function filtered(){const from=$("from").value,to=$("to").value;
- return records.filter(r=>(!from||r.date>=from)&&(!to||r.date<=to)
-  &&(!yearFilter||r.date.startsWith(yearFilter))&&(!clientFilter||r.client===clientFilter))}
+ return periodRows(records.filter(r=>(!from||r.date>=from)&&(!to||r.date<=to)
+  &&(!yearFilter||r.date.startsWith(yearFilter))&&(!clientFilter||r.client===clientFilter)))}
 function groupBy(rows,key){const m=new Map();
  rows.forEach(r=>{const g=m.get(r[key])||{name:r[key],total:0,cost:0,count:0};
   g.total+=r.total;g.cost+=r.cost;g.count++;m.set(r[key],g)});
  return[...m.values()].sort((a,b)=>b.total-a.total)}
-function streaks(days){const set=new Set(days);let longest=0,run=0;
- const sorted=[...set].sort();let prev=null;
- for(const d of sorted){const t=Date.parse(d);
-  run=prev!==null&&t-prev===864e5?run+1:1;longest=Math.max(longest,run);prev=t}
- let current=0;let t=Date.now();t-=t%864e5;
- if(!set.has(new Date(t).toISOString().slice(0,10)))t-=864e5;
- while(set.has(new Date(t).toISOString().slice(0,10))){current++;t-=864e5}
- return{current,longest}}
-function renderList(el,groups){const max=Math.max(1,...groups.map(g=>g.total));
- el.innerHTML=groups.length?groups.map(g=>
- `<p style="margin:0;font-size:14px"><b>${g.name}</b> <span class="muted">· ${compact(g.total)} tokens · ${money(g.cost)} · ${g.count} 条</span></p><div class="bar"><i style="width:${g.total/max*100}%"></i></div>`).join("")
- :'<p class="muted">暂无数据</p>'}
+function compositionHtml(rows){
+ const totals=PARTS.map(([k,label,color])=>({k,label,color,
+  value:rows.reduce((a,r)=>a+r[k],0)})).filter(p=>p.value>0);
+ const sum=totals.reduce((a,p)=>a+p.value,0);
+ if(!sum)return"";
+ return `<div class="compbar">${totals.map(p=>
+  `<i title="${p.label}：${compact(p.value)}" style="width:${p.value/sum*100}%;background:${p.color}"></i>`).join("")}</div>
+ <dl class="complegend">${totals.map(p=>
+  `<div><span class="dot" style="background:${p.color}"></span><dt>${p.label}</dt>
+   <dd class="mono">${compact(p.value)} <span class="muted">${(p.value/sum*100).toFixed(1)}%</span></dd></div>`).join("")}</dl>`}
 function render(){
  const has=records.length>0;
  $("empty").hidden=has;$("loaded").hidden=!has;
+ $("pageHead").hidden=has;$("pageSep").hidden=has;
  if(!has)return;
  const rows=filtered();
- const dates=records.map(r=>r.date).sort();
- $("range").textContent=dates[0]+" - "+dates[dates.length-1];
- const totalCost=rows.reduce((a,r)=>a+r.cost,0);
+ const allDates=records.map(r=>r.date).sort();
  const totalTokens=rows.reduce((a,r)=>a+r.total,0);
+ const totalCost=rows.reduce((a,r)=>a+r.cost,0);
  const active=new Set(rows.map(r=>r.date));
- $("costTotal").textContent="总计 "+money(totalCost);
- $("activeDays").textContent=active.size+" 个活跃日";
- // controls: year + client chips, like GraphControls
+ // identity, like ProfileView header
+ $("avatar").innerHTML='<img src="https://github.com/Carterbots.png" alt="" onerror="this.remove()">';
+ const joined=new Date(allDates[0]+"T00:00:00");
+ $("joined").textContent=joined.toLocaleDateString("zh-CN",{month:"short",year:"numeric"})+" 加入";
+ $("updated").textContent=new Date(allDates[allDates.length-1]+"T00:00:00")
+  .toLocaleDateString("zh-CN",{year:"numeric",month:"numeric",day:"numeric"})+" 更新";
+ // headline figures
+ const hstat=(label,value,hint)=>`<div class="hstat"><small>${label}</small><strong class="mono">${value}</strong>${hint?`<span>${hint}</span>`:""}</div>`;
+ $("headline").innerHTML=
+  hstat("Token",compact(totalTokens))+
+  hstat("花费",money(totalCost))+
+  hstat("活跃天数",fmt(active.size),rows.length+" 个会话")+
+  hstat("提交次数",fmt(rows.length));
+ $("composition").innerHTML=compositionHtml(rows);
+ // today / yesterday card
+ const todayIso=new Date().toISOString().slice(0,10);
+ const yIso=new Date(Date.now()-864e5).toISOString().slice(0,10);
+ const dayIso=todayChoice==="today"?todayIso:yIso;
+ const dayRows=records.filter(r=>r.date===dayIso);
+ const dayTokens=dayRows.reduce((a,r)=>a+r.total,0);
+ const dayCost=dayRows.reduce((a,r)=>a+r.cost,0);
+ $("todayCard").innerHTML=`
+  <div class="todayhead"><div style="display:flex;align-items:center;gap:12px">
+   <h2 style="font-size:14px;font-weight:600">${todayChoice==="today"?"今天":"昨天"}</h2>
+   <span class="muted mono" style="font-size:12px">${dayIso}</span></div>
+   <div class="toggle" role="group" aria-label="日期">
+    <button data-day="today" class="${todayChoice==="today"?"on":""}">今天</button>
+    <button data-day="yesterday" class="${todayChoice==="yesterday"?"on":""}">昨天</button></div></div>
+  <div class="todaybody">${dayRows.length?`
+   <div class="figs">
+    <div class="fig"><small>Token</small><strong class="mono">${compact(dayTokens)}</strong></div>
+    <div class="fig"><small>花费</small><strong class="mono">${money(dayCost)}</strong></div>
+    <div class="fig"><small>消息数</small><strong class="mono">${fmt(dayRows.length)}</strong></div></div>
+   ${compositionHtml(dayRows)}
+   <div class="clientchips">${groupBy(dayRows,"client").map(g=>
+    `<span class="clientchip">${g.name} <span class="muted mono">${compact(g.total)}</span></span>`).join("")}</div>`
+   :`<p class="muted" style="margin:0;font-size:14px">${todayChoice==="today"?"今天还没有记录。":"昨天没有记录。"}</p>`}
+  </div>`;
+ $("todayCard").querySelectorAll("[data-day]").forEach(b=>b.onclick=()=>{todayChoice=b.dataset.day;render()});
+ // period toggle
+ $("periodToggle").querySelectorAll("[data-period]").forEach(b=>{
+  b.classList.toggle("on",b.dataset.period===period);
+  b.onclick=()=>{period=b.dataset.period;render()}});
+ // contribution graph controls + calendar
  const years=[...new Set(records.map(r=>r.date.slice(0,4)))].sort();
  const clients=[...new Set(records.map(r=>r.client))].sort();
  $("controls").innerHTML=
@@ -350,13 +492,12 @@ function render(){
   clients.map(c=>`<button class="chip ${clientFilter===c?"on":""}" data-client="${c}">${c}</button>`).join("");
  $("controls").querySelectorAll("[data-year]").forEach(b=>b.onclick=()=>{yearFilter=b.dataset.year;render()});
  $("controls").querySelectorAll("[data-client]").forEach(b=>b.onclick=()=>{clientFilter=b.dataset.client;render()});
- // contribution graph: full year(s) calendar, weeks as columns
  const byDay=new Map();rows.forEach(r=>byDay.set(r.date,(byDay.get(r.date)||0)+r.total));
  const maxDay=Math.max(1,...byDay.values());
- const year=yearFilter||dates[dates.length-1].slice(0,4);
+ const year=yearFilter||allDates[allDates.length-1].slice(0,4);
  const start=new Date(Date.UTC(+year,0,1));start.setUTCDate(start.getUTCDate()-start.getUTCDay());
  const end=new Date(Date.UTC(+year,11,31));
- let cells="",months="",lastMonth=-1,col=0;
+ let cells="",months="",lastMonth=-1;
  for(let d=new Date(start);d<=end;d.setUTCDate(d.getUTCDate()+1)){
   const iso=d.toISOString().slice(0,10);const v=byDay.get(iso)||0;
   const inYear=iso.startsWith(year);
@@ -364,43 +505,72 @@ function render(){
   cells+=`<i data-date="${iso}" title="${iso} · ${fmt(v)} tokens" style="opacity:${inYear?1:.25};background:${grade?"var(--grade"+grade+")":"var(--graph-empty)"}"></i>`;
   if(d.getUTCDay()===0){const m=d.getUTCMonth();
    months+=`<span style="width:16px;flex:none">${inYear&&m!==lastMonth?(m+1)+"月":""}</span>`;
-   if(inYear)lastMonth=m;col++}}
+   if(inYear)lastMonth=m}}
  $("months").innerHTML=months;$("heat").innerHTML=cells;
  $("heat").querySelectorAll("i").forEach(c=>c.onclick=()=>{
   selectedDate=selectedDate===c.dataset.date?null:c.dataset.date;render()});
  $("graphTotal").textContent=compact(totalTokens)+" tokens";
- // breakdown of selected day
  const bd=$("breakdown");
- if(selectedDate){const dayRows=rows.filter(r=>r.date===selectedDate);
+ if(selectedDate){const dayRows2=rows.filter(r=>r.date===selectedDate);
   bd.hidden=false;
   bd.innerHTML=`<div class="line"><span class="semibold">${selectedDate}</span>
-   <span class="divider">|</span><span class="mono">${fmt(dayRows.reduce((a,r)=>a+r.total,0))} tokens</span>
-   <span class="divider">|</span><span class="mono primary">${money(dayRows.reduce((a,r)=>a+r.cost,0))}</span>
+   <span class="divider">|</span><span class="mono">${fmt(dayRows2.reduce((a,r)=>a+r.total,0))} tokens</span>
+   <span class="divider">|</span><span class="mono primary">${money(dayRows2.reduce((a,r)=>a+r.cost,0))}</span>
    <button class="btn outline mlauto" id="closeBd">关闭</button></div>`+
-   (dayRows.length?`<table style="margin-top:12px"><tr><th>客户端</th><th>模型</th><th>输入</th><th>输出</th><th>缓存读</th><th>缓存写</th><th>推理</th><th>总计</th><th>费用</th></tr>`+
-   dayRows.map(r=>`<tr><td>${r.client}</td><td>${r.model}</td><td class="mono">${fmt(r.input)}</td><td class="mono">${fmt(r.output)}</td><td class="mono">${fmt(r.cacheRead)}</td><td class="mono">${fmt(r.cacheWrite)}</td><td class="mono">${fmt(r.reasoning)}</td><td class="mono">${fmt(r.total)}</td><td class="mono">${money(r.cost)}</td></tr>`).join("")+"</table>"
+   (dayRows2.length?`<table style="margin-top:12px"><tr><th>客户端</th><th>模型</th><th>输入</th><th>输出</th><th>缓存读</th><th>缓存写</th><th>推理</th><th>总计</th><th>费用</th></tr>`+
+   dayRows2.map(r=>`<tr><td>${r.client}</td><td>${r.model}</td><td class="mono">${fmt(r.input)}</td><td class="mono">${fmt(r.output)}</td><td class="mono">${fmt(r.cacheRead)}</td><td class="mono">${fmt(r.cacheWrite)}</td><td class="mono">${fmt(r.reasoning)}</td><td class="mono">${fmt(r.total)}</td><td class="mono">${money(r.cost)}</td></tr>`).join("")+"</table>"
    :'<p class="muted" style="margin:12px 0 0">这一天没有记录</p>');
   $("closeBd").onclick=()=>{selectedDate=null;render()}}
  else bd.hidden=true;
- // stats panel, same items/order as original StatsPanel
- const span=dates.length?Math.round((Date.parse(dates[dates.length-1])-Date.parse(dates[0]))/864e5)+1:0;
- const st=streaks([...active]);
- const best=[...byDay.entries()].sort((a,b)=>b[1]-a[1])[0];
- const models=new Set(rows.map(r=>r.model));
- const item=(label,value,sub,hl)=>`<div class="stat"><small>${label}</small><strong class="${hl?"hl":""}">${value}</strong>${sub?`<span>${sub}</span>`:""}</div>`;
- $("stats").innerHTML="<h3>统计</h3><div class=\"statgrid\">"+
-  item("总费用",money(totalCost),"",true)+
-  item("总 Tokens",compact(totalTokens))+
-  item("活跃天数",active.size+" / "+span)+
-  item("日均费用",money(active.size?totalCost/active.size:0))+
-  item("当前连续",st.current+" 天")+
-  item("最长连续",st.longest+" 天")+
-  (best?item("最佳一天",best[0],compact(best[1])+" tokens"):"")+
-  item("模型数",models.size)+
-  "</div>"+
-  `<div class="badges"><span>客户端</span>${clients.map(c=>`<span class="badge">${c}</span>`).join("")}</div>`;
- renderList($("byModel"),groupBy(rows,"model"));
- renderList($("byClient"),groupBy(rows,"client"));
+ // usage chart: daily bars
+ const days=[...byDay.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+ const canvas=$("usageChart"),ctx=canvas.getContext("2d");
+ ctx.clearRect(0,0,760,220);
+ if(days.length){const max=Math.max(...days.map(d=>d[1]));
+  const w=Math.max(2,720/days.length-2);
+  const dark=document.documentElement.classList.contains("dark");
+  days.forEach(([date,v],i)=>{const h=v/max*180;
+   ctx.fillStyle=dark?"#7aa7e8":"#2f6fdb";
+   ctx.fillRect(20+i*(w+2),195-h,w,h)});
+  ctx.fillStyle=dark?"#8b94a7":"#5b6473";ctx.font="11px sans-serif";
+  ctx.fillText(days[0][0],20,214);
+  const last=days[days.length-1][0];
+  ctx.fillText(last,740-ctx.measureText(last).width,214)}
+ // token breakdown section
+ $("tokenBreakdown").innerHTML=
+  `<p class="muted" style="margin:0 0 12px;font-size:14px">输入、输出、缓存和推理 Token 的分布。</p>`+
+  compositionHtml(rows);
+ // habits
+ const weekday=[0,0,0,0,0,0,0];let biggest=null;
+ for(const[date,v]of byDay){weekday[new Date(date+"T00:00:00Z").getUTCDay()]+=v;
+  if(!biggest||v>biggest[1])biggest=[date,v]}
+ const order=[1,2,3,4,5,6,0],names=["周日","周一","周二","周三","周四","周五","周六"];
+ const topIdx=weekday.indexOf(Math.max(...weekday));
+ const maxWeek=Math.max(1,...weekday);
+ $("habits").innerHTML=rows.length?`
+  <div class="habitgrid">
+   <div class="hstat"><small>最高产的一天</small><strong>${names[topIdx]}</strong>
+    <span>${compact(weekday[topIdx])} tokens · 占总量 ${totalTokens?(weekday[topIdx]/totalTokens*100).toFixed(1):0}%</span></div>
+   <div class="hstat"><small>单日最高</small><strong class="mono">${compact(biggest[1])} tokens</strong>
+    <span>${biggest[0]} · ${money(rows.filter(r=>r.date===biggest[0]).reduce((a,r)=>a+r.cost,0))}</span></div>
+  </div>
+  <p class="muted" style="font-size:12px;margin:20px 0 0">按星期几的 Token</p>
+  <div class="weekbars">${order.map(i=>
+   `<figure title="${names[i]}：${fmt(weekday[i])}"><i style="height:${weekday[i]/maxWeek*88}px"></i><figcaption>${names[i].slice(1)}</figcaption></figure>`).join("")}</div>`
+  :'<p class="muted">这段时间没有记录活动。</p>';
+ // models table (collapsible, like original)
+ const modelGroups=groupBy(rows,"model").slice(0,12);
+ $("modelTable").innerHTML="<tr><th style='padding-left:24px'>模型</th><th>Token</th><th>占比</th><th style='padding-right:24px'>花费</th></tr>"+
+  (modelGroups.length?modelGroups.map(g=>
+   `<tr><td class="mono" style="padding-left:24px">${g.name}</td><td class="mono">${compact(g.total)}</td>
+    <td class="mono">${totalTokens?(g.total/totalTokens*100).toFixed(1):0}%</td>
+    <td class="mono" style="padding-right:24px">${money(g.cost)}</td></tr>`).join("")
+   :'<tr><td colspan="4" style="text-align:center" class="muted">这段时间没有记录模型用量。</td></tr>');
+ // clients chips
+ $("clientChips").innerHTML=clients.length?
+  clients.map(c=>`<span class="clientchip">${c}</span>`).join("")
+  :'<span class="muted">没有记录。</span>';
+ // detail table
  const sorted=[...rows].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,200);
  $("table").innerHTML="<tr><th>日期</th><th>客户端</th><th>模型</th><th>输入</th><th>输出</th><th>缓存读</th><th>缓存写</th><th>推理</th><th>总计</th><th>费用</th></tr>"+
   sorted.map(r=>`<tr><td class="mono">${r.date}</td><td>${r.client}</td><td>${r.model}</td><td class="mono">${fmt(r.input)}</td><td class="mono">${fmt(r.output)}</td><td class="mono">${fmt(r.cacheRead)}</td><td class="mono">${fmt(r.cacheWrite)}</td><td class="mono">${fmt(r.reasoning)}</td><td class="mono">${fmt(r.total)}</td><td class="mono">${money(r.cost)}</td></tr>`).join("")}
@@ -440,20 +610,24 @@ $("sample").onclick=()=>{const models=[["codex","gpt-6.2-astra"],["claude","clau
     cacheWrite:Math.round(input*.05),reasoning:Math.round(input*.08),total:0,cost:input/1e6*(2+i)};
    r.total=r.input+r.output+r.cacheRead+r.cacheWrite+r.reasoning;records.push(r)})}
  showError("");save()};
-$("reset").onclick=()=>{records=[];selectedDate=null;yearFilter="";clientFilter="";save()};
+$("reset").onclick=()=>{records=[];selectedDate=null;yearFilter="";clientFilter="";period="all";save()};
 $("apply").onclick=render;
 $("more").onclick=()=>fileInput.click();
+$("shareBtn").onclick=async()=>{try{await navigator.clipboard.writeText(location.href);
+ $("shareBtn").textContent="已复制";setTimeout(()=>$("shareBtn").textContent="分享",1600)}catch(e){}};
+$("embedBtn").onclick=async()=>{try{await navigator.clipboard.writeText(
+ `<iframe src="${location.href}" width="820" height="600" frameborder="0"></iframe>`);
+ $("embedBtn").textContent="已复制";setTimeout(()=>$("embedBtn").textContent="嵌入",1600)}catch(e){}};
 function download(name,text,type){const a=document.createElement("a");
  a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
 $("exportCsv").onclick=()=>download("tokens-personal.csv",
  "date,client,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,total_tokens,cost\n"+
  filtered().map(r=>[r.date,r.client,r.model,r.input,r.output,r.cacheRead,r.cacheWrite,r.reasoning,r.total,r.cost].join(",")).join("\n"),"text/csv");
 $("exportJson").onclick=()=>download("tokens-personal.json",JSON.stringify(filtered(),null,2),"application/json");
-// theme toggle, same as original Navigation
 const sun='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
 const moon='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
 function applyTheme(dark){document.documentElement.classList.toggle("dark",dark);
- $("theme").innerHTML=dark?moon:sun;localStorage.setItem("tokens-theme",dark?"dark":"light")}
+ $("theme").innerHTML=dark?moon:sun;localStorage.setItem("tokens-theme",dark?"dark":"light");render()}
 applyTheme(localStorage.getItem("tokens-theme")==="dark"||
  (!localStorage.getItem("tokens-theme")&&matchMedia("(prefers-color-scheme: dark)").matches));
 $("theme").onclick=()=>applyTheme(!document.documentElement.classList.contains("dark"));
