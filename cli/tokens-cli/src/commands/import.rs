@@ -51,7 +51,7 @@ use tokens_core::{
 };
 
 /// Import source formats understood by [`parse_export`].
-pub const SUPPORTED_FORMATS: &[&str] = &["clawdboard", "ccusage"];
+pub const SUPPORTED_FORMATS: &[&str] = &["auto", "clawdboard", "ccusage", "json", "jsonl", "csv", "tsv"];
 
 /// Result of a successful import.
 pub struct ImportOutcome {
@@ -1163,6 +1163,364 @@ fn is_iso_date(s: &str) -> bool {
         && b[8..10].iter().all(u8::is_ascii_digit)
 }
 
+// ---------------------------------------------------------------------------
+// Generic personal import: JSON / JSONL / CSV / TSV
+// ---------------------------------------------------------------------------
+
+fn norm_key(k: &str) -> String {
+    k.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+fn field<'a>(row: &'a BTreeMap<String, String>, aliases: &[&str]) -> Option<&'a str> {
+    aliases.iter().find_map(|a| row.get(&norm_key(a)).map(|s| s.as_str()))
+}
+
+fn num(row: &BTreeMap<String, String>, aliases: &[&str]) -> f64 {
+    field(row, aliases)
+        .map(|s| {
+            s.trim()
+                .trim_start_matches('$')
+                .replace(',', "")
+                .parse::<f64>()
+                .unwrap_or(0.0)
+        })
+        .unwrap_or(0.0)
+}
+
+fn row_date(row: &BTreeMap<String, String>) -> Option<String> {
+    let raw = field(
+        row,
+        &["date", "day", "timestamp", "time", "created_at", "createdAt", "datetime", "日期", "时间"],
+    )?
+    .trim();
+    if raw.len() >= 10 && raw.is_ascii() && is_iso_date(&raw[..10]) {
+        return Some(raw[..10].to_string());
+    }
+    // Unix seconds / milliseconds.
+    if let Ok(v) = raw.parse::<i64>() {
+        let secs = if v > 10_000_000_000 { v / 1000 } else { v };
+        if let Some(dt) = chrono::DateTime::from_timestamp(secs, 0) {
+            return Some(dt.format("%Y-%m-%d").to_string());
+        }
+    }
+    // 2026/01/02 or 2026.01.02
+    let fixed: String = raw.chars().take(10).map(|c| if c == '/' || c == '.' { '-' } else { c }).collect();
+    if is_iso_date(&fixed) {
+        return Some(fixed);
+    }
+    None
+}
+
+fn outcome_from_rows(rows: Vec<BTreeMap<String, String>>) -> Result<ImportOutcome> {
+    if rows.is_empty() {
+        bail!("no usage rows found in import file");
+    }
+    let mut days: BTreeMap<String, DayBuilder> = BTreeMap::new();
+    let mut unknown: BTreeSet<String> = BTreeSet::new();
+    let mut negative = 0usize;
+    let mut suspect = 0usize;
+    let mut future = 0usize;
+    let today = chrono::Utc::now().date_naive();
+    let mut used = 0usize;
+    for row in &rows {
+        let Some(date) = row_date(row) else { continue };
+        let parsed = parse_calendar_date(&date)?;
+        if parsed > today {
+            future += 1;
+        }
+        let client_raw = field(row, &["client", "source", "agent", "app", "tool", "provider", "客户端", "来源"])
+            .unwrap_or("personal");
+        let client = normalize_client_id(client_raw);
+        if ClientId::from_str(&client).is_none() {
+            unknown.insert(client.clone());
+        }
+        let model = field(row, &["model", "model_name", "modelName", "model_id", "模型"])
+            .unwrap_or("unknown")
+            .to_string();
+        let mut input = num(row, &["input_tokens", "inputTokens", "prompt_tokens", "promptTokens", "input", "输入", "输入tokens"]) as i64;
+        let output = num(row, &["output_tokens", "outputTokens", "completion_tokens", "completionTokens", "output", "输出", "输出tokens"]) as i64;
+        let cache_read = num(row, &["cache_read_tokens", "cacheReadTokens", "cache_read", "cached_tokens", "缓存读取"]) as i64;
+        let cache_write = num(row, &["cache_creation_tokens", "cacheCreationTokens", "cache_write_tokens", "cacheWriteTokens", "cache_write", "缓存写入"]) as i64;
+        let reasoning = num(row, &["reasoning_tokens", "reasoningTokens", "reasoning_output_tokens", "推理tokens"]) as i64;
+        let total = num(row, &["total_tokens", "totalTokens", "tokens", "total", "总tokens", "总量"]) as i64;
+        if input == 0 && output == 0 && cache_read == 0 && cache_write == 0 && total > 0 {
+            input = total;
+        }
+        let cost = clamp_f64(
+            num(row, &["cost", "total_cost", "totalCost", "cost_usd", "costUSD", "price", "amount", "费用", "成本"]),
+            &mut negative,
+        );
+        let tokens = TokenBreakdown {
+            input: clamp_i64(input, &mut negative),
+            output: clamp_i64(output, &mut negative),
+            cache_read: clamp_i64(cache_read, &mut negative),
+            cache_write: clamp_i64(cache_write, &mut negative),
+            reasoning: clamp_i64(reasoning, &mut negative),
+        };
+        if cost > 0.0 && tokens.total() == 0 {
+            suspect += 1;
+        }
+        if tokens.total() == 0 && cost == 0.0 {
+            continue;
+        }
+        used += 1;
+        let day = days.entry(date).or_default();
+        add_row(day, &client, &model, tokens, cost);
+    }
+    if used == 0 {
+        bail!("no dated usage rows found; expected date plus token or cost fields");
+    }
+    let mut contributions: Vec<DailyContribution> = days
+        .into_iter()
+        .map(|(date, builder)| finalize_day(date, builder))
+        .collect();
+    contributions.sort_by(|a, b| a.date.cmp(&b.date));
+    calculate_intensities(&mut contributions);
+    Ok(ImportOutcome {
+        graph: generate_graph_result(contributions, 0),
+        unknown_clients: unknown.into_iter().collect(),
+        negative_values_clamped: negative,
+        suspect_cost_rows: suspect,
+        future_dated_rows: future,
+        unparseable_cost_rows: 0,
+        non_finite_cost_rows: 0,
+        multi_model_fallback_rows: 0,
+        breakdown_reconciliation_warnings: Vec::new(),
+        agent_attributed_rows: 0,
+    })
+}
+
+fn flatten_json(value: &serde_json::Value, prefix: &str, out: &mut BTreeMap<String, String>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (k, v) in map {
+                let key = if prefix.is_empty() { k.clone() } else { format!("{prefix}_{k}") };
+                match v {
+                    serde_json::Value::Object(_) => {
+                        // Keep both nested (usage_input_tokens) and bare keys.
+                        flatten_json(v, &key, out);
+                        flatten_json(v, "", out);
+                    }
+                    serde_json::Value::Array(_) => {}
+                    serde_json::Value::Null => {}
+                    other => {
+                        out.entry(norm_key(&key)).or_insert_with(|| match other {
+                            serde_json::Value::String(s) => s.clone(),
+                            _ => other.to_string(),
+                        });
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_json_rows(value: &serde_json::Value, rows: &mut Vec<BTreeMap<String, String>>) {
+    match value {
+        serde_json::Value::Array(items) => {
+            for item in items {
+                collect_json_rows(item, rows);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            // Expand per-model breakdowns into their own rows.
+            let breakdowns = ["modelBreakdowns", "model_breakdowns", "breakdowns", "models"]
+                .iter()
+                .find_map(|k| map.get(*k).and_then(|v| v.as_array()));
+            if let Some(items) = breakdowns {
+                if items.iter().all(|i| i.is_object()) && !items.is_empty() {
+                    for item in items {
+                        let mut row = BTreeMap::new();
+                        flatten_json(value, "", &mut row);
+                        flatten_json(item, "", &mut row);
+                        rows.push(row);
+                    }
+                    return;
+                }
+            }
+            for key in ["daily", "data", "records", "rows", "items", "contributions", "dailyAggregates", "usage", "results"] {
+                if let Some(inner) = map.get(key) {
+                    if inner.is_array() {
+                        collect_json_rows(inner, rows);
+                        return;
+                    }
+                }
+            }
+            let mut row = BTreeMap::new();
+            flatten_json(value, "", &mut row);
+            if row_date(&row).is_some() {
+                rows.push(row);
+            } else {
+                for v in map.values() {
+                    if v.is_array() || v.is_object() {
+                        collect_json_rows(v, rows);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn parse_generic_json(text: &str) -> Result<ImportOutcome> {
+    let value: serde_json::Value =
+        serde_json::from_str(text).context("failed to parse JSON import file")?;
+    let mut rows = Vec::new();
+    collect_json_rows(&value, &mut rows);
+    outcome_from_rows(rows)
+}
+
+pub fn parse_generic_jsonl(text: &str) -> Result<ImportOutcome> {
+    let mut rows = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(line) {
+            collect_json_rows(&value, &mut rows);
+        }
+    }
+    outcome_from_rows(rows)
+}
+
+fn split_delimited(line: &str, delim: char) -> Vec<String> {
+    let mut cells = Vec::new();
+    let mut cur = String::new();
+    let mut quoted = false;
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if quoted {
+            if c == '"' {
+                if chars.peek() == Some(&'"') {
+                    cur.push('"');
+                    chars.next();
+                } else {
+                    quoted = false;
+                }
+            } else {
+                cur.push(c);
+            }
+        } else if c == '"' {
+            quoted = true;
+        } else if c == delim {
+            cells.push(cur.trim().to_string());
+            cur = String::new();
+        } else {
+            cur.push(c);
+        }
+    }
+    cells.push(cur.trim().to_string());
+    cells
+}
+
+pub fn parse_generic_delimited(text: &str, delim: char) -> Result<ImportOutcome> {
+    let mut lines = text.lines().filter(|l| !l.trim().is_empty());
+    let header_line = lines.next().ok_or_else(|| anyhow::anyhow!("empty delimited file"))?;
+    let headers: Vec<String> = split_delimited(header_line, delim)
+        .iter()
+        .map(|h| norm_key(h))
+        .collect();
+    let mut rows = Vec::new();
+    for line in lines {
+        let cells = split_delimited(line, delim);
+        let mut row = BTreeMap::new();
+        for (h, c) in headers.iter().zip(cells.iter()) {
+            row.insert(h.clone(), c.clone());
+        }
+        rows.push(row);
+    }
+    outcome_from_rows(rows)
+}
+
+/// Detect the format from the file name and content, then parse.
+/// Personal edition: clawdboard/ccusage keep their exact parsers; anything
+/// else falls back to the generic row mapper.
+pub fn parse_export_auto(format: &str, filename: &str, text: &str) -> Result<ImportOutcome> {
+    let fmt = format.trim().to_lowercase();
+    let name = filename.to_lowercase();
+    let detected = if fmt != "auto" && !fmt.is_empty() {
+        fmt.as_str()
+    } else if name.ends_with(".jsonl") || name.ends_with(".ndjson") {
+        "jsonl"
+    } else if name.ends_with(".csv") {
+        "csv"
+    } else if name.ends_with(".tsv") {
+        "tsv"
+    } else if text.contains("\"dailyAggregates\"") {
+        "clawdboard"
+    } else if text.trim_start().starts_with('{') || text.trim_start().starts_with('[') {
+        // ccusage exports carry daily rows with modelBreakdowns/totalTokens.
+        if text.contains("\"modelBreakdowns\"") && (text.contains("\"daily\"") || text.contains("\"period\"")) {
+            "ccusage"
+        } else {
+            "json"
+        }
+    } else if text.lines().next().is_some_and(|l| l.contains('\t')) {
+        "tsv"
+    } else {
+        "csv"
+    };
+    match detected {
+        "clawdboard" => parse_clawdboard_export(text),
+        "ccusage" => parse_ccusage_export(text),
+        "json" => parse_generic_json(text),
+        "jsonl" | "ndjson" => parse_generic_jsonl(text),
+        "csv" => parse_generic_delimited(text, ','),
+        "tsv" => parse_generic_delimited(text, '\t'),
+        other => bail!(
+            "{}",
+            tr!(
+                "commands.import.unsupportedFormat",
+                format = other,
+                supported = SUPPORTED_FORMATS.join(", ")
+            )
+        ),
+    }
+}
+
+/// Merge several import outcomes into one personal dataset.
+pub fn merge_outcomes(outcomes: Vec<ImportOutcome>) -> Result<ImportOutcome> {
+    if outcomes.len() == 1 {
+        return Ok(outcomes.into_iter().next().unwrap());
+    }
+    let mut rows = Vec::new();
+    let mut unknown: BTreeSet<String> = BTreeSet::new();
+    let (mut negative, mut suspect, mut future) = (0usize, 0usize, 0usize);
+    for outcome in outcomes {
+        unknown.extend(outcome.unknown_clients);
+        negative += outcome.negative_values_clamped;
+        suspect += outcome.suspect_cost_rows;
+        future += outcome.future_dated_rows;
+        for day in outcome.graph.contributions {
+            for client in day.clients {
+                let mut row = BTreeMap::new();
+                row.insert("date".into(), day.date.clone());
+                row.insert("client".into(), client.client);
+                row.insert("model".into(), client.model_id);
+                row.insert("inputtokens".into(), client.tokens.input.to_string());
+                row.insert("outputtokens".into(), client.tokens.output.to_string());
+                row.insert("cachereadtokens".into(), client.tokens.cache_read.to_string());
+                row.insert("cachecreationtokens".into(), client.tokens.cache_write.to_string());
+                row.insert("reasoningtokens".into(), client.tokens.reasoning.to_string());
+                row.insert("cost".into(), client.cost.to_string());
+                rows.push(row);
+            }
+        }
+    }
+    let mut merged = outcome_from_rows(rows)?;
+    merged.unknown_clients = unknown.into_iter().collect();
+    merged.negative_values_clamped += negative;
+    merged.suspect_cost_rows += suspect;
+    merged.future_dated_rows += future;
+    Ok(merged)
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2080,5 +2438,21 @@ mod tests {
         assert!(parse_export("ccusage", CCUSAGE_MIXED).is_ok());
         assert!(parse_export("clawdboard", SAMPLE).is_ok());
         assert!(parse_export("viberank", CCUSAGE_MIXED).is_err());
+    }
+    #[test]
+    fn generic_formats_import_and_merge() {
+        let json = r#"[{"date":"2026-01-01","client":"codex","model":"gpt-x","input_tokens":100,"output_tokens":50,"cost":0.5}]"#;
+        let jsonl = "{\"timestamp\":\"2026-01-02T10:00:00Z\",\"source\":\"claude\",\"model\":\"claude-y\",\"usage\":{\"input_tokens\":200,\"output_tokens\":80}}\n";
+        let csv = "date,client,model,input_tokens,output_tokens,cost\n2026-01-03,codex,gpt-x,300,90,1.25\n";
+        let tsv = "日期\t客户端\t模型\t输入\t输出\t费用\n2026-01-04\tpersonal\tlocal-model\t400\t100\t2\n";
+        let merged = merge_outcomes(vec![
+            parse_export_auto("auto", "a.json", json).unwrap(),
+            parse_export_auto("auto", "b.jsonl", jsonl).unwrap(),
+            parse_export_auto("auto", "c.csv", csv).unwrap(),
+            parse_export_auto("auto", "d.tsv", tsv).unwrap(),
+        ])
+        .unwrap();
+        assert_eq!(merged.graph.summary.total_tokens, 150 + 280 + 390 + 500);
+        assert_eq!(merged.graph.contributions.len(), 4);
     }
 }

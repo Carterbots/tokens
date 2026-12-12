@@ -1,3 +1,8 @@
+> **个人版 fork（Carterbots/tokens）**：改成个人统计工具，不做排行榜、不上传。
+> 网页版在 [`personal/index.html`](personal/index.html)，拖拽导入 JSON / JSONL / CSV / TSV / XML / XLSX / ZIP / GZ / TXT / LOG 多种格式，本地统计、筛选、导出。
+> CLI：`tokens import 文件1.json 文件2.csv --output out.csv`，自动识别格式并合并。详见 [`personal/README.md`](personal/README.md)。
+> 原项目说明保留在下方，MIT 许可证不变。
+
 <div align="center">
   <img src="web/public/brand/tokens-mark-rounded.png" width="76" alt="" />
   <h1>Tokens</h1>

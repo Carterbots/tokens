@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<title>Tokens 个人统计</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#0f1115;color:#e8eaf0}
+header{padding:20px 24px 8px;display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between}
+h1{margin:0;font-size:26px}h1 span{color:#7dd3a8}.sub{color:#9aa3b2;font-size:14px}
+main{padding:12px 24px 40px;max-width:1180px;margin:auto}
+.drop{border:2px dashed #3a4256;border-radius:16px;padding:28px;text-align:center;background:#161a22;cursor:pointer}
+.drop.over{border-color:#7dd3a8;background:#18251e}
+.drop b{font-size:19px}.drop p{color:#9aa3b2;margin:8px 0 0;line-height:1.7}
+button,select,input[type=date]{background:#222839;color:#e8eaf0;border:1px solid #3a4256;border-radius:10px;padding:10px 16px;font-size:15px;cursor:pointer}
+button:hover{border-color:#7dd3a8}.primary{background:#1d4d33;border-color:#2f7d52}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0;align-items:center}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0}
+.card{background:#161a22;border:1px solid #262d3d;border-radius:14px;padding:16px}
+.card small{color:#9aa3b2}.card strong{display:block;font-size:26px;margin-top:6px}
+.panel{background:#161a22;border:1px solid #262d3d;border-radius:14px;padding:16px;margin:14px 0}
+.panel h2{margin:0 0 12px;font-size:17px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:760px){.grid{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;border-bottom:1px solid #262d3d;text-align:right}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3){text-align:left}
+.bar{height:10px;background:#222839;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:#7dd3a8}
+.heat{display:grid;grid-template-columns:repeat(auto-fill,15px);gap:3px}.heat i{width:15px;height:15px;border-radius:3px;background:#222839}
+#msg{color:#fbbf24;min-height:22px}.muted{color:#9aa3b2;font-size:13px;line-height:1.7}
+canvas{width:100%;height:220px}
+</style></head><body>
+<header><div><h1>Tokens <span>个人统计</span></h1><div class="sub">本地处理，不上传 · 基于 missuo/tokens 个人版</div></div>
+<div class="sub">支持 JSON / JSONL / CSV / TSV / XML / XLSX / ZIP / GZ / TXT / LOG</div></header>
+<main>
+<div class="drop" id="drop" tabindex="0"><b>把文件拖到这里，或点这里选择文件</b>
+<p>可一次导入多个文件，自动识别格式并合并。字段自动匹配：日期、客户端、模型、输入/输出/缓存/推理 tokens、费用（中英文都认）。</p></div>
+<input type="file" id="file" multiple hidden accept=".json,.jsonl,.ndjson,.csv,.tsv,.xml,.xlsx,.zip,.gz,.txt,.log">
+<div class="row">
+<button class="primary" id="sample">载入示例数据</button>
+<button id="exportCsv">导出 CSV</button><button id="exportJson">导出 JSON</button>
+<button id="clear">清空数据</button><span id="msg"></span></div>
+<div class="row">
+<label>开始 <input type="date" id="from"></label><label>结束 <input type="date" id="to"></label>
+<label>客户端 <select id="clientFilter"><option value="">全部</option></select></label>
+<label>模型 <select id="modelFilter"><option value="">全部</option></select></label>
+<button id="apply">应用筛选</button></div>
+<section class="cards" id="cards"></section>
+<section class="panel"><h2>每日用量</h2><canvas id="chart" width="1100" height="220"></canvas></section>
+<div class="grid">
+<section class="panel"><h2>按模型</h2><div id="byModel"></div></section>
+<section class="panel"><h2>按客户端</h2><div id="byClient"></div></section>
+</div>
+<section class="panel"><h2>活跃热力图</h2><div class="heat" id="heat"></div><p class="muted">每格一天，颜色越亮用量越高。</p></section>
+<section class="panel"><h2>明细</h2><div style="overflow:auto"><table id="table"></table></div></section>
+<p class="muted">数据只保存在你浏览器的本地存储里。CLI 版：<code>tokens import 文件1.json 文件2.csv --output out.csv</code>，同样自动识别格式并合并。</p>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let records=[];
+try{records=JSON.parse(localStorage.getItem("tokens-personal")||"[]")}catch(e){records=[]}
+const norm=k=>String(k).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g,"");
+const ALIAS={date:["date","day","timestamp","time","createdat","datetime","日期","时间"],
+client:["client","source","agent","app","tool","provider","客户端","来源"],
+model:["model","modelname","modelid","模型"],
+input:["inputtokens","prompttokens","input","输入","输入tokens"],
+output:["outputtokens","completiontokens","output","输出","输出tokens"],
+cacheRead:["cachereadtokens","cacheread","cachedtokens","缓存读取"],
+cacheWrite:["cachecreationtokens","cachewritetokens","cachewrite","缓存写入"],
+reasoning:["reasoningtokens","reasoningoutputtokens","推理tokens"],
+total:["totaltokens","tokens","total","总tokens","总量"],
+cost:["cost","totalcost","costusd","price","amount","费用","成本"]};
+function pick(row,names){for(const n of names){const v=row[norm(n)];if(v!==undefined&&v!=="")return v}return undefined}
+function num(v){const n=parseFloat(String(v??"").replace(/[$,]/g,""));return isFinite(n)?n:0}
+function toDate(v){if(v===undefined)return null;const s=String(v).trim();
+ if(/^\d{4}-\d{2}-\d{2}/.test(s))return s.slice(0,10);
+ if(/^\d{4}[/.]\d{2}[/.]\d{2}/.test(s))return s.slice(0,10).replace(/[/.]/g,"-");
+ const n=Number(s);if(n>1e9){const d=new Date(n>1e11?n:n*1000);return d.toISOString().slice(0,10)}
+ const d=new Date(s);return isNaN(d)?null:d.toISOString().slice(0,10)}
+function normalize(row){
+ const date=toDate(pick(row,ALIAS.date));if(!date)return null;
+ let input=num(pick(row,ALIAS.input)),output=num(pick(row,ALIAS.output));
+ const cacheRead=num(pick(row,ALIAS.cacheRead)),cacheWrite=num(pick(row,ALIAS.cacheWrite)),
+ reasoning=num(pick(row,ALIAS.reasoning)),total=num(pick(row,ALIAS.total)),cost=num(pick(row,ALIAS.cost));
+ if(!input&&!output&&!cacheRead&&!cacheWrite&&total)input=total;
+ const sum=input+output+cacheRead+cacheWrite+reasoning;
+ if(!sum&&!cost)return null;
+ return{date,client:String(pick(row,ALIAS.client)||"personal"),model:String(pick(row,ALIAS.model)||"unknown"),
+ input,output,cacheRead,cacheWrite,reasoning,total:sum,cost}}
+function flatten(obj,prefix,out){out=out||{};
+ for(const[k,v]of Object.entries(obj||{})){const key=prefix?prefix+"_"+k:k;
+  if(v&&typeof v==="object"&&!Array.isArray(v)){flatten(v,key,out);flatten(v,"",out)}
+  else if(!Array.isArray(v)&&v!==null)out[norm(key)]=v}
+ return out}
+function collect(value,rows){rows=rows||[];
+ if(Array.isArray(value)){value.forEach(v=>collect(v,rows));return rows}
+ if(value&&typeof value==="object"){
+  const bd=value.modelBreakdowns||value.model_breakdowns||value.breakdowns;
+  if(Array.isArray(bd)&&bd.length){bd.forEach(item=>{const r=normalize(Object.assign(flatten(value),flatten(item)));if(r)rows.push(r)});return rows}
+  for(const k of["daily","data","records","rows","items","contributions","dailyAggregates","results"])
+   if(Array.isArray(value[k])){collect(value[k],rows);return rows}
+  const r=normalize(flatten(value));if(r){rows.push(r);return rows}
+  Object.values(value).forEach(v=>{if(v&&typeof v==="object")collect(v,rows)})}
+ return rows}
+function splitLine(line,delim){const cells=[];let cur="",q=false;
+ for(let i=0;i<line.length;i++){const c=line[i];
+  if(q){if(c==='"'){if(line[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}
+  else if(c==='"')q=true;else if(c===delim){cells.push(cur.trim());cur=""}else cur+=c}
+ cells.push(cur.trim());return cells}
+function parseDelimited(text,delim){const lines=text.split(/\r?\n/).filter(l=>l.trim());if(lines.length<2)return[];
+ const head=splitLine(lines[0],delim).map(norm);const rows=[];
+ for(const line of lines.slice(1)){const cells=splitLine(line,delim);const obj={};
+  head.forEach((h,i)=>obj[h]=cells[i]);const r=normalize(obj);if(r)rows.push(r)}
+ return rows}
+function parseLog(text){const rows=[];
+ for(const line of text.split(/\r?\n/)){const dm=line.match(/\d{4}-\d{2}-\d{2}/);if(!dm)continue;
+  const obj={date:dm[0]};
+  for(const m of line.matchAll(/([A-Za-z_\u4e00-\u9fff]+)\s*[=:]\s*([^\s,;]+)/g))obj[norm(m[1])]=m[2];
+  const tm=line.match(/(\d[\d,]*)\s*tokens?/i);if(tm&&!pick(obj,ALIAS.total))obj.totaltokens=tm[1];
+  const r=normalize(obj);if(r)rows.push(r)}
+ return rows}
+function parseXml(text){const doc=new DOMParser().parseFromString(text,"text/xml");const rows=[];
+ doc.querySelectorAll("*").forEach(el=>{if(el.children.length&&[...el.children].some(c=>c.children.length))return;
+  const obj={};[...el.attributes].forEach(a=>obj[norm(a.name)]=a.value);
+  [...el.children].forEach(c=>obj[norm(c.tagName)]=c.textContent.trim());
+  const r=normalize(obj);if(r)rows.push(r)});
+ return rows}
+async function inflate(bytes,format){const ds=new DecompressionStream(format);
+ const stream=new Blob([bytes]).stream().pipeThrough(ds);
+ return new Uint8Array(await new Response(stream).arrayBuffer())}
+async function unzip(bytes){const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ let eocd=-1;for(let i=bytes.length-22;i>=0;i--){if(view.getUint32(i,true)===0x06054b50){eocd=i;break}}
+ if(eocd<0)throw new Error("不是有效的 ZIP/XLSX");
+ const count=view.getUint16(eocd+10,true);let off=view.getUint32(eocd+16,true);const files={};
+ for(let n=0;n<count;n++){const method=view.getUint16(off+10,true),size=view.getUint32(off+20,true),
+  nameLen=view.getUint16(off+28,true),extraLen=view.getUint16(off+30,true),commentLen=view.getUint16(off+32,true),
+  localOff=view.getUint32(off+42,true);
+  const name=new TextDecoder().decode(bytes.slice(off+46,off+46+nameLen));
+  const lName=view.getUint16(localOff+26,true),lExtra=view.getUint16(localOff+28,true);
+  const start=localOff+30+lName+lExtra;const data=bytes.slice(start,start+size);
+  files[name]=method===0?data:await inflate(data,"deflate-raw");
+  off+=46+nameLen+extraLen+commentLen}
+ return files}
+async function parseXlsx(bytes){const files=await unzip(bytes);const dec=new TextDecoder();
+ const shared=[];if(files["xl/sharedStrings.xml"]){
+  const doc=new DOMParser().parseFromString(dec.decode(files["xl/sharedStrings.xml"]),"text/xml");
+  doc.querySelectorAll("si").forEach(si=>shared.push([...si.querySelectorAll("t")].map(t=>t.textContent).join("")))}
+ const sheetName=Object.keys(files).find(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n));
+ if(!sheetName)throw new Error("XLSX 里没有工作表");
+ const doc=new DOMParser().parseFromString(dec.decode(files[sheetName]),"text/xml");
+ const table=[...doc.querySelectorAll("row")].map(row=>{const cells=[];
+  row.querySelectorAll("c").forEach(c=>{const ref=c.getAttribute("r")||"A1";
+   const col=ref.replace(/\d+/g,"").split("").reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
+   const v=c.querySelector("v")?.textContent??c.querySelector("t")?.textContent??"";
+   cells[col]=c.getAttribute("t")==="s"?shared[Number(v)]??"":v});
+  return cells});
+ if(table.length<2)return[];
+ const head=table[0].map(h=>norm(h||""));const rows=[];
+ for(const cells of table.slice(1)){const obj={};head.forEach((h,i)=>{let v=cells[i];
+   if(/date|日期/.test(h)&&/^\d+(\.\d+)?$/.test(String(v)))v=new Date(Date.UTC(1899,11,30)+Number(v)*864e5).toISOString().slice(0,10);
+   obj[h]=v});const r=normalize(obj);if(r)rows.push(r)}
+ return rows}
+async function parseFile(name,bytes){
+ const lower=name.toLowerCase();const dec=new TextDecoder();
+ if(lower.endsWith(".zip")){const files=await unzip(bytes);let rows=[];
+  for(const[n,data]of Object.entries(files))if(!n.endsWith("/"))rows=rows.concat(await parseFile(n,data));
+  return rows}
+ if(lower.endsWith(".gz"))return parseFile(name.slice(0,-3),await inflate(bytes,"gzip"));
+ if(lower.endsWith(".xlsx"))return parseXlsx(bytes);
+ const text=dec.decode(bytes);
+ if(lower.endsWith(".json"))return collect(JSON.parse(text));
+ if(lower.endsWith(".jsonl")||lower.endsWith(".ndjson")){let rows=[];
+  text.split(/\r?\n/).filter(l=>l.trim()).forEach(l=>{try{rows=rows.concat(collect(JSON.parse(l)))}catch(e){}});
+  return rows}
+ if(lower.endsWith(".csv"))return parseDelimited(text,",");
+ if(lower.endsWith(".tsv"))return parseDelimited(text,"\t");
+ if(lower.endsWith(".xml"))return parseXml(text);
+ if(lower.endsWith(".txt")||lower.endsWith(".log"))return parseLog(text);
+ const t=text.trimStart();
+ if(t.startsWith("{")||t.startsWith("["))return collect(JSON.parse(text));
+ return parseDelimited(text,text.split("\n")[0].includes("\t")?"\t":",")}
+function fmt(n){return Math.round(n).toLocaleString("zh-CN")}
+function filtered(){const from=$("from").value,to=$("to").value,c=$("clientFilter").value,m=$("modelFilter").value;
+ return records.filter(r=>(!from||r.date>=from)&&(!to||r.date<=to)&&(!c||r.client===c)&&(!m||r.model===m))}
+function groupBy(rows,key){const map=new Map();
+ rows.forEach(r=>{const k=r[key];const g=map.get(k)||{name:k,total:0,cost:0,count:0};
+  g.total+=r.total;g.cost+=r.cost;g.count++;map.set(k,g)});
+ return[...map.values()].sort((a,b)=>b.total-a.total)}
+function renderList(el,groups){const max=Math.max(1,...groups.map(g=>g.total));
+ el.innerHTML=groups.length?groups.map(g=>`<p><b>${g.name}</b> · ${fmt(g.total)} tokens · $${g.cost.toFixed(2)} · ${g.count} 条</p><div class="bar"><i style="width:${g.total/max*100}%"></i></div>`).join(""):'<p class="muted">暂无数据</p>'}
+function render(){const rows=filtered();
+ const total=rows.reduce((a,r)=>a+r.total,0),cost=rows.reduce((a,r)=>a+r.cost,0),
+ days=new Set(rows.map(r=>r.date)).size,
+ input=rows.reduce((a,r)=>a+r.input,0),output=rows.reduce((a,r)=>a+r.output,0);
+ $("cards").innerHTML=[["总 tokens",fmt(total)],["总费用","$"+cost.toFixed(2)],["活跃天数",days],
+ ["记录数",rows.length],["输入 tokens",fmt(input)],["输出 tokens",fmt(output)],
+ ["日均 tokens",days?fmt(total/days):"0"],["模型数",new Set(rows.map(r=>r.model)).size]]
+ .map(([k,v])=>`<div class="card"><small>${k}</small><strong>${v}</strong></div>`).join("");
+ const byDay=groupBy(rows,"date").sort((a,b)=>a.name.localeCompare(b.name));
+ const ctx=$("chart").getContext("2d");ctx.clearRect(0,0,1100,220);
+ if(byDay.length){const max=Math.max(...byDay.map(d=>d.total));const w=Math.max(3,1060/byDay.length-4);
+  byDay.forEach((d,i)=>{const h=d.total/max*180;ctx.fillStyle="#7dd3a8";
+   ctx.fillRect(20+i*(w+4),200-h,w,h);ctx.fillStyle="#9aa3b2";ctx.font="11px sans-serif";
+   if(byDay.length<=31||i%Math.ceil(byDay.length/15)===0)ctx.fillText(d.name.slice(5),20+i*(w+4),216)})}
+ renderList($("byModel"),groupBy(rows,"model"));renderList($("byClient"),groupBy(rows,"client"));
+ const maxDay=Math.max(1,...byDay.map(d=>d.total));
+ $("heat").innerHTML=byDay.map(d=>`<i title="${d.name} ${fmt(d.total)}" style="background:rgba(125,211,168,${0.15+0.85*d.total/maxDay})"></i>`).join("");
+ const sorted=[...rows].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,200);
+ $("table").innerHTML="<tr><th>日期</th><th>客户端</th><th>模型</th><th>输入</th><th>输出</th><th>缓存读</th><th>缓存写</th><th>推理</th><th>总计</th><th>费用</th></tr>"+
+  sorted.map(r=>`<tr><td>${r.date}</td><td>${r.client}</td><td>${r.model}</td><td>${fmt(r.input)}</td><td>${fmt(r.output)}</td><td>${fmt(r.cacheRead)}</td><td>${fmt(r.cacheWrite)}</td><td>${fmt(r.reasoning)}</td><td>${fmt(r.total)}</td><td>$${r.cost.toFixed(4)}</td></tr>`).join("");
+ const fill=(id,vals)=>{const el=$(id),cur=el.value;
+  el.innerHTML='<option value="">全部</option>'+vals.map(v=>`<option>${v}</option>`).join("");el.value=cur};
+ fill("clientFilter",[...new Set(records.map(r=>r.client))].sort());
+ fill("modelFilter",[...new Set(records.map(r=>r.model))].sort())}
+function save(){localStorage.setItem("tokens-personal",JSON.stringify(records));render()}
+async function importFiles(fileList){let added=0;const errors=[];
+ for(const file of fileList){try{const rows=await parseFile(file.name,new Uint8Array(await file.arrayBuffer()));
+  records=records.concat(rows);added+=rows.length}catch(e){errors.push(file.name+": "+e.message)}}
+ $("msg").textContent=added?`已导入 ${added} 条记录`:"没有导入到记录";
+ if(errors.length)$("msg").textContent+="；失败："+errors.join("；");
+ save()}
+const drop=$("drop"),fileInput=$("file");
+drop.onclick=()=>fileInput.click();
+drop.onkeydown=e=>{if(e.key==="Enter")fileInput.click()};
+fileInput.onchange=()=>importFiles(fileInput.files);
+["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over")}));
+["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over")}));
+drop.addEventListener("drop",e=>importFiles(e.dataTransfer.files));
+$("apply").onclick=render;
+$("clear").onclick=()=>{records=[];save();$("msg").textContent="已清空"};
+function download(name,text,type){const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
+$("exportCsv").onclick=()=>{const rows=filtered();
+ download("tokens-personal.csv","date,client,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,total_tokens,cost\n"+
+ rows.map(r=>[r.date,r.client,r.model,r.input,r.output,r.cacheRead,r.cacheWrite,r.reasoning,r.total,r.cost].join(",")).join("\n"),"text/csv")};
+$("exportJson").onclick=()=>download("tokens-personal.json",JSON.stringify(filtered(),null,2),"application/json");
+$("sample").onclick=()=>{const models=[["codex","gpt-6.2-astra"],["claude","claude-sonnet-5"],["gemini","gemini-3.6-flash"]];
+ for(let d=0;d<30;d++){const date=new Date(Date.now()-(29-d)*864e5).toISOString().slice(0,10);
+  models.forEach(([client,model],i)=>{const input=Math.round(20000+Math.random()*180000*(i+1));
+   records.push({date,client,model,input,output:Math.round(input*0.18),cacheRead:Math.round(input*0.4),
+   cacheWrite:Math.round(input*0.05),reasoning:Math.round(input*0.08),
+   total:0,cost:input/1e6*(2+i)});const r=records[records.length-1];
+   r.total=r.input+r.output+r.cacheRead+r.cacheWrite+r.reasoning})}
+ $("msg").textContent="已载入示例数据";save()};
+render();
+</script>
+</body></html>

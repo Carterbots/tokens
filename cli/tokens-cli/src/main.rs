@@ -79,15 +79,15 @@ enum Commands {
         json: bool,
     },
     #[command(
-        about = "Import historical usage from a third-party aggregate export (e.g. clawdboard) into tokens JSON"
+        about = "Import personal usage files (JSON, JSONL, CSV, TSV, clawdboard, ccusage) into tokens JSON; local only, nothing is uploaded"
     )]
     Import {
-        #[arg(help = "Path to the export file to import")]
-        file: String,
+        #[arg(help = "Paths to the files to import (multiple files are merged)")]
+        files: Vec<String>,
         #[arg(
             long,
-            default_value = "clawdboard",
-            help = "Export format (clawdboard or ccusage)"
+            default_value = "auto",
+            help = "Export format: auto, json, jsonl, csv, tsv, clawdboard or ccusage"
         )]
         format: String,
         #[arg(
@@ -758,11 +758,11 @@ fn main() -> Result<()> {
         Some(Commands::Whoami) => run_whoami_command(),
         Some(Commands::Status { json }) => commands::status::run(json),
         Some(Commands::Import {
-            file,
+            files,
             format,
             output,
             dry_run,
-        }) => run_import_command(file, format, output, dry_run),
+        }) => run_import_command(files, format, output, dry_run),
         Some(Commands::Submit {
             clients,
             date,
@@ -2266,7 +2266,7 @@ fn prompt_star_repo(username: &str) -> Result<()> {
 /// server-side support for tagging backfilled data distinctly from live CLI
 /// usage. See https://github.com/junhoyeo/tokscale/issues/888.
 fn run_import_command(
-    file: String,
+    files: Vec<String>,
     format: String,
     output: Option<String>,
     dry_run: bool,
@@ -2288,9 +2288,17 @@ fn run_import_command(
     // must produce a valid JSON file.
     eprintln!("\n  {}\n", t!("cli.import.title").cyan());
 
-    let contents = commands::import::read_export(Path::new(&file))
-        .map_err(|e| anyhow::anyhow!(tr!("cli.import.readFailed", file = file, error = e)))?;
-    let outcome = commands::import::parse_export(&fmt, &contents)?;
+    if files.is_empty() {
+        return Err(anyhow::anyhow!("no import files given"));
+    }
+    let mut outcomes = Vec::new();
+    for file in &files {
+        let contents = commands::import::read_export(Path::new(file)).map_err(|e| {
+            anyhow::anyhow!(tr!("cli.import.readFailed", file = file, error = e))
+        })?;
+        outcomes.push(commands::import::parse_export_auto(&fmt, file, &contents)?);
+    }
+    let outcome = commands::import::merge_outcomes(outcomes)?;
     let graph = &outcome.graph;
 
     eprintln!("{}", t!("cli.import.importedData").white());
@@ -2430,7 +2438,29 @@ fn run_import_command(
     // The imported data has no MCP provenance of its own — it's derived
     // purely from a third-party clawdboard export — so no names are attached.
     let payload = to_ts_token_contribution_data(graph, None, None, None);
-    let json_output = serde_json::to_string_pretty(&payload)?;
+    let json_output = if output.as_deref().is_some_and(|o| o.to_lowercase().ends_with(".csv")) {
+        let mut csv = String::from("date,client,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,total_tokens,cost\n");
+        for day in &graph.contributions {
+            for client in &day.clients {
+                csv.push_str(&format!(
+                    "{},{},{},{},{},{},{},{},{},{}\n",
+                    day.date,
+                    client.client,
+                    client.model_id.replace(',', " "),
+                    client.tokens.input,
+                    client.tokens.output,
+                    client.tokens.cache_read,
+                    client.tokens.cache_write,
+                    client.tokens.reasoning,
+                    client.tokens.total(),
+                    client.cost
+                ));
+            }
+        }
+        csv
+    } else {
+        serde_json::to_string_pretty(&payload)?
+    };
 
     if let Some(output_path) = output {
         std::fs::write(&output_path, json_output)?;
