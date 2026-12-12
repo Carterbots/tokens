@@ -1,12 +1,17 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { BREW_INSTALL_COMMAND } from "@/lib/constants";
 import type { TokenContributionData } from "@/lib/types";
 import { isValidContributionData } from "@/lib/utils";
 import { useT } from "@/components/layout/LocaleProvider";
 import { richText } from "@/lib/i18n/rich";
+import {
+  collectRecords,
+  parseUsageFile,
+  recordsToContributionData,
+} from "@/lib/personal-import";
 
 interface DataInputProps {
   onDataLoaded: (data: TokenContributionData) => void;
@@ -26,6 +31,7 @@ export function DataInput({ onDataLoaded }: DataInputProps) {
   const textareaId = useId();
   const hintId = useId();
   const errorId = useId();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [rawJson, setRawJson] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -38,11 +44,16 @@ export function DataInput({ onDataLoaded }: DataInputProps) {
     }
     try {
       const parsed = JSON.parse(rawJson);
-      if (!isValidContributionData(parsed)) {
+      if (isValidContributionData(parsed)) {
+        onDataLoaded(parsed);
+        return;
+      }
+      const records = collectRecords(parsed);
+      if (records.length === 0) {
         setError(t("settings.local.errors.invalidFormat"));
         return;
       }
-      onDataLoaded(parsed);
+      onDataLoaded(recordsToContributionData(records));
     } catch (err) {
       setError(
         t("settings.local.errors.invalidJson", {
@@ -51,6 +62,34 @@ export function DataInput({ onDataLoaded }: DataInputProps) {
       );
     }
   }, [rawJson, onDataLoaded, t]);
+
+  const importFiles = useCallback(
+    async (fileList: FileList | File[]) => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        let records: Awaited<ReturnType<typeof parseUsageFile>> = [];
+        for (const file of Array.from(fileList)) {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          records = records.concat(await parseUsageFile(file.name, bytes));
+        }
+        if (records.length === 0) {
+          setError(t("settings.local.errors.invalidFormat"));
+          return;
+        }
+        onDataLoaded(recordsToContributionData(records));
+      } catch (err) {
+        setError(
+          t("settings.local.errors.invalidJson", {
+            detail: err instanceof Error ? err.message : t("settings.local.errors.unknown"),
+          }),
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [onDataLoaded, t],
+  );
 
   const loadSampleData = useCallback(async () => {
     setIsLoading(true);
@@ -78,7 +117,14 @@ export function DataInput({ onDataLoaded }: DataInputProps) {
   }, [onDataLoaded, t]);
 
   return (
-    <div className="w-full">
+    <div
+      className="w-full"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        if (e.dataTransfer.files.length > 0) void importFiles(e.dataTransfer.files);
+      }}
+    >
       <div className="mb-6">
         <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-[1.75rem]">
           {t("settings.local.input.title")}
@@ -140,6 +186,29 @@ export function DataInput({ onDataLoaded }: DataInputProps) {
         >
           {t("settings.local.input.parse")}
         </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          className="h-10"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={isLoading}
+        >
+          {t("settings.local.input.importFiles")}
+        </Button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          hidden
+          accept=".json,.jsonl,.ndjson,.csv,.tsv,.xml,.xlsx,.zip,.gz,.txt,.log"
+          onChange={(e) => {
+            if (e.target.files && e.target.files.length > 0) {
+              void importFiles(e.target.files);
+            }
+            e.target.value = "";
+          }}
+        />
 
         <Button
           type="button"

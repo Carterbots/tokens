@@ -2,57 +2,185 @@
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
-<title>Tokens 个人统计</title>
+<title>本地数据 - Token 用量</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#0f1115;color:#e8eaf0}
-header{padding:20px 24px 8px;display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between}
-h1{margin:0;font-size:26px}h1 span{color:#7dd3a8}.sub{color:#9aa3b2;font-size:14px}
-main{padding:12px 24px 40px;max-width:1180px;margin:auto}
-.drop{border:2px dashed #3a4256;border-radius:16px;padding:28px;text-align:center;background:#161a22;cursor:pointer}
-.drop.over{border-color:#7dd3a8;background:#18251e}
-.drop b{font-size:19px}.drop p{color:#9aa3b2;margin:8px 0 0;line-height:1.7}
-button,select,input[type=date]{background:#222839;color:#e8eaf0;border:1px solid #3a4256;border-radius:10px;padding:10px 16px;font-size:15px;cursor:pointer}
-button:hover{border-color:#7dd3a8}.primary{background:#1d4d33;border-color:#2f7d52}
-.row{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0;align-items:center}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0}
-.card{background:#161a22;border:1px solid #262d3d;border-radius:14px;padding:16px}
-.card small{color:#9aa3b2}.card strong{display:block;font-size:26px;margin-top:6px}
-.panel{background:#161a22;border:1px solid #262d3d;border-radius:14px;padding:16px;margin:14px 0}
-.panel h2{margin:0 0 12px;font-size:17px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:760px){.grid{grid-template-columns:1fr}}
-table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;border-bottom:1px solid #262d3d;text-align:right}
+/* Palette and layout copied from the original Tokens web UI
+   (web/src/app/globals.css, Navigation, PageHeader, LocalClient, DataInput,
+   GraphContainer, StatsPanel) so the personal edition keeps the same UI. */
+:root{--radius:.5rem;--background:oklch(.9911 .0015 90);--foreground:oklch(.2178 .0057 264);
+--card:oklch(1 0 0);--primary:oklch(.5461 .1445 250);--primary-foreground:oklch(.9911 .0015 90);
+--secondary:oklch(.9702 .0034 90);--muted:oklch(.9702 .0034 90);--muted-foreground:oklch(.5486 .0122 264);
+--accent:oklch(.9603 .0069 250);--border:oklch(.9276 .0058 264);--danger:#b42318;--success:#16794a;
+--token-input:#0072b2;--token-output:#007a57;--token-cache-read:#a83e78;--token-cache-write:#946200;--token-reasoning:#596579;
+--graph-empty:#f4f5f7;--grade1:#9be9a8;--grade2:#40c463;--grade3:#30a14e;--grade4:#216e39}
+html.dark{--background:oklch(.1822 .0043 264);--foreground:oklch(.9288 .0067 264);
+--card:oklch(.2134 .0049 264);--primary:oklch(.6845 .1298 245);--primary-foreground:oklch(.1822 .0043 264);
+--secondary:oklch(.2591 .0057 264);--muted:oklch(.2591 .0057 264);--muted-foreground:oklch(.6534 .0111 264);
+--accent:oklch(.2789 .0063 264);--border:oklch(.2789 .0063 264);--danger:#ff8c85;--success:#4ade80;
+--token-input:#56b4e9;--token-output:#4ade80;--token-cache-read:#e58abe;--token-cache-write:#f4b740;--token-reasoning:#d7dde8;
+--graph-empty:#171b26}
+*{box-sizing:border-box;border-color:var(--border)}
+body{margin:0;background:var(--background);color:var(--foreground);min-height:100dvh;display:flex;flex-direction:column;
+font-family:Geist,system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+font-feature-settings:"cv02","cv03","cv04","cv11";-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}button{cursor:pointer;font:inherit}
+.mono,code{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+code{border-radius:4px;background:var(--muted);padding:2px 6px;font-size:.85em}
+header.nav{position:sticky;top:0;z-index:50;border-bottom:1px solid var(--border);
+background:color-mix(in oklch,var(--background) 85%,transparent);backdrop-filter:blur(16px)}
+nav{margin:auto;width:100%;max-width:1200px;padding:0 16px;height:56px;display:flex;align-items:center;gap:8px}
+@media(min-width:640px){nav{padding:0 24px}}
+.brand{display:flex;align-items:center;gap:8px;flex-shrink:0;font-size:15px;font-weight:600;letter-spacing:-.02em}
+.navlinks{margin-left:12px;display:none;align-items:center;gap:2px}
+@media(min-width:640px){.navlinks{display:flex}}
+.navlinks a{border-radius:6px;padding:6px 10px;font-size:14px;color:var(--muted-foreground)}
+.navlinks a:hover{color:var(--foreground)}.navlinks a.active{font-weight:500;color:var(--foreground)}
+.navright{margin-left:auto;display:flex;align-items:center;gap:6px}
+.iconbtn{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:transparent;color:var(--foreground)}
+.iconbtn:hover{background:var(--accent)}
+main{flex:1;background:var(--background);padding:32px 16px}
+@media(min-width:640px){main{padding:32px 24px}}
+.wrap{margin:auto;max-width:820px}
+h1{margin:0;font-size:24px;font-weight:600;letter-spacing:-.02em}
+@media(min-width:640px){h1{font-size:30px}}
+.desc{margin:6px 0 0;max-width:90ch;font-size:14px;line-height:1.6;color:var(--muted-foreground)}
+.sep{height:1px;background:var(--border);margin:28px 0}
+h2{margin:0;font-size:24px;font-weight:700;letter-spacing:-.02em}
+@media(min-width:640px){h2{font-size:28px}}
+.intro{margin:4px 0 0;font-size:14px;color:var(--muted-foreground);line-height:1.6}
+label{display:block;margin:0 0 8px;font-size:14px;font-weight:500}
+textarea{width:100%;min-height:220px;resize:vertical;border:1px solid var(--border);border-radius:8px;
+background:var(--muted);padding:12px;font-size:14px;color:var(--foreground);outline:none}
+textarea:focus{border-color:var(--primary);box-shadow:0 0 0 3px color-mix(in oklch,var(--primary) 25%,transparent)}
+.hint{margin:8px 0 0;font-size:14px;color:var(--muted-foreground)}
+.drop{border:1px dashed var(--border);border-radius:12px;background:var(--card);padding:24px;text-align:center;cursor:pointer;margin:16px 0}
+.drop.over{border-color:var(--primary);background:var(--accent)}
+.drop b{font-size:15px}.drop p{margin:6px 0 0;font-size:14px;color:var(--muted-foreground);line-height:1.6}
+.btn{display:inline-flex;height:40px;align-items:center;justify-content:center;gap:6px;border-radius:8px;
+border:1px solid transparent;background:var(--primary);color:var(--primary-foreground);padding:0 16px;font-size:14px;font-weight:500}
+.btn:hover{opacity:.9}.btn:disabled{opacity:.5;cursor:default}
+.btn.outline{background:var(--card);border-color:var(--border);color:var(--foreground)}
+.btn.outline:hover{background:var(--muted);border-color:color-mix(in oklch,var(--foreground) 20%,transparent)}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.panel{border:1px solid var(--border);border-radius:12px;background:var(--card)}
+.howto{margin-top:32px;padding:16px}
+@media(min-width:640px){.howto{padding:24px}}
+.howto h3{margin:0;font-size:14px;font-weight:600}
+.howto ol{margin:12px 0 0;padding-left:20px;font-size:14px;color:var(--muted-foreground)}
+.howto li{margin:8px 0;line-height:1.6}
+.error{margin-bottom:16px;border:1px solid color-mix(in oklch,var(--danger) 40%,transparent);
+background:color-mix(in oklch,var(--danger) 10%,transparent);border-radius:8px;padding:12px 16px;font-size:14px;color:var(--danger)}
+.loaded{display:flex;flex-direction:column;gap:24px}
+.summary{padding:16px}
+@media(min-width:640px){.summary{padding:24px}}
+.summary .line{display:flex;flex-wrap:wrap;align-items:center;column-gap:12px;row-gap:8px;font-size:14px}
+.muted{color:var(--muted-foreground)}.primary{color:var(--primary)}.divider{color:var(--border)}
+.semibold{font-weight:600}.mlauto{margin-left:auto}
+.graphcard{overflow:hidden;border:1px solid var(--border);border-radius:16px;background:var(--card);
+padding:16px 0;box-shadow:0 1px 2px rgb(0 0 0/.05);transition:box-shadow .2s}
+.graphcard:hover{box-shadow:0 4px 12px rgb(0 0 0/.08)}
+.controls{padding:0 20px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{border:1px solid var(--border);background:var(--card);color:var(--muted-foreground);
+border-radius:999px;padding:5px 12px;font-size:13px}
+.chip.on{background:var(--accent);color:var(--foreground);font-weight:500}
+select,input[type=date]{height:36px;border:1px solid var(--border);border-radius:8px;background:var(--card);
+color:var(--foreground);padding:0 10px;font-size:14px}
+.graphscroll{overflow-x:auto;padding:0 20px 12px}
+.heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,13px);gap:3px;width:max-content}
+.heat i{width:13px;height:13px;border-radius:3px;background:var(--graph-empty);cursor:pointer}
+.months{display:flex;gap:0;font-size:11px;color:var(--muted-foreground);margin:0 0 6px 0;width:max-content}
+.legend{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted-foreground);padding:0 20px}
+.legend i{width:11px;height:11px;border-radius:3px;display:inline-block}
+.stats{border:1px solid var(--border);border-radius:16px;background:var(--card);padding:24px;
+box-shadow:0 1px 2px rgb(0 0 0/.05);transition:box-shadow .15s}
+.stats:hover{box-shadow:0 4px 12px rgb(0 0 0/.08)}
+.stats h3{margin:0 0 16px;font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted-foreground)}
+.statgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:24px}
+@media(max-width:400px){.statgrid{grid-template-columns:1fr}}
+@media(min-width:640px){.statgrid{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:768px){.statgrid{grid-template-columns:repeat(4,1fr)}}
+.stat{display:flex;flex-direction:column;gap:4px;min-width:0}
+.stat small{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted-foreground)}
+.stat strong{font-size:18px;font-weight:700;letter-spacing:-.02em;overflow-wrap:anywhere}
+.stat strong.hl{font-size:20px;color:var(--grade4)}
+html.dark .stat strong.hl{color:var(--grade2)}
+.stat span{font-size:12px;font-weight:500;color:var(--muted-foreground)}
+.badges{margin-top:24px;padding-top:24px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.badges>span:first-child{margin-right:12px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted-foreground)}
+.badge{border-radius:999px;padding:6px 12px;font-size:12px;font-weight:500;background:color-mix(in oklch,var(--grade3) 13%,transparent)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
 th:first-child,td:first-child,th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3){text-align:left}
-.bar{height:10px;background:#222839;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:#7dd3a8}
-.heat{display:grid;grid-template-columns:repeat(auto-fill,15px);gap:3px}.heat i{width:15px;height:15px;border-radius:3px;background:#222839}
-#msg{color:#fbbf24;min-height:22px}.muted{color:#9aa3b2;font-size:13px;line-height:1.7}
-canvas{width:100%;height:220px}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted-foreground)}
+.bar{height:8px;background:var(--muted);border-radius:4px;overflow:hidden;margin:6px 0 14px}
+.bar i{display:block;height:100%;background:var(--primary)}
+footer{border-top:1px solid var(--border);padding:20px 16px;text-align:center;font-size:13px;color:var(--muted-foreground)}
 </style></head><body>
-<header><div><h1>Tokens <span>个人统计</span></h1><div class="sub">本地处理，不上传 · 基于 missuo/tokens 个人版</div></div>
-<div class="sub">支持 JSON / JSONL / CSV / TSV / XML / XLSX / ZIP / GZ / TXT / LOG</div></header>
-<main>
+<header class="nav"><nav aria-label="主导航">
+<a class="brand" href="#" aria-label="Tokens 首页">
+<svg viewBox="0 0 64 64" width="22" height="22" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#2F6FDB"/><g stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"><path d="M14 15h36"/><path d="M32 15v34"/><path d="M22 27h20" opacity=".75"/><path d="M24.5 37h15" opacity=".5"/><path d="M27 47h10" opacity=".3"/></g></svg>
+<span>Tokens</span></a>
+<div class="navlinks"><a href="https://tokens.ci/leaderboard" target="_blank" rel="noopener">排行榜</a>
+<a href="https://tokens.ci/shame" target="_blank" rel="noopener">耻辱柱</a>
+<a href="https://tokens.ci/docs" target="_blank" rel="noopener">文档</a>
+<a href="#" class="active" aria-current="page">本地查看器</a></div>
+<div class="navright">
+<a class="iconbtn" href="https://github.com/Carterbots/tokens" target="_blank" rel="noopener" aria-label="Tokens 的 GitHub 仓库">
+<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 0C5.374 0 0 5.373 0 12C0 17.302 3.438 21.8 8.207 23.387C8.806 23.498 9 23.126 9 22.81V20.576C5.662 21.302 4.967 19.16 4.967 19.16C4.421 17.773 3.634 17.404 3.634 17.404C2.545 16.659 3.717 16.675 3.717 16.675C4.922 16.759 5.556 17.912 5.556 17.912C6.626 19.746 8.363 19.216 9.048 18.909C9.155 18.134 9.466 17.604 9.81 17.305C7.145 17 4.343 15.971 4.343 11.374C4.343 10.063 4.812 8.993 5.579 8.153C5.455 7.85 5.044 6.629 5.696 4.977C5.696 4.655 8.997 6.207 9.954 5.941C10.98 5.808 12 5.803 13.02 5.808C14.047 5.941 15.006 6.207 15.006 6.207C17.297 4.655 18.303 4.977 18.303 4.977C18.956 6.63 18.545 7.851 18.421 8.153C19.19 8.993 19.656 10.064 19.656 11.374C19.656 15.983 16.849 16.998 14.177 17.295C14.607 17.667 15 18.397 15 19.517V22.81C15 23.129 15.192 23.504 15.801 23.386C20.566 21.797 24 17.3 24 12C24 5.373 18.627 0 12 0Z"/></svg></a>
+<button class="iconbtn" id="theme" aria-label="切换主题"></button>
+</div></nav></header>
+<main id="main-content"><div class="wrap">
+<header><h1>本地查看器</h1><p class="desc">在本地查看你的 Token 用量数据，无需提交</p></header>
+<div class="sep"></div>
+<div id="empty">
+<div style="margin-bottom:24px"><h2>加载 Token 用量数据</h2>
+<p class="intro">拖入或选择文件，支持 JSON、JSONL、CSV、TSV、XML、XLSX、ZIP、GZ、TXT、LOG 多种格式，可多选合并；也可以粘贴来自 <code>tokens graph</code> 命令的 JSON，或加载示例数据。全部在本地处理，不上传。</p></div>
 <div class="drop" id="drop" tabindex="0"><b>把文件拖到这里，或点这里选择文件</b>
-<p>可一次导入多个文件，自动识别格式并合并。字段自动匹配：日期、客户端、模型、输入/输出/缓存/推理 tokens、费用（中英文都认）。</p></div>
+<p>字段自动匹配：日期、客户端、模型、输入 / 输出 / 缓存 / 推理 tokens、费用（中英文都认）</p></div>
 <input type="file" id="file" multiple hidden accept=".json,.jsonl,.ndjson,.csv,.tsv,.xml,.xlsx,.zip,.gz,.txt,.log">
-<div class="row">
-<button class="primary" id="sample">载入示例数据</button>
-<button id="exportCsv">导出 CSV</button><button id="exportJson">导出 JSON</button>
-<button id="clear">清空数据</button><span id="msg"></span></div>
-<div class="row">
-<label>开始 <input type="date" id="from"></label><label>结束 <input type="date" id="to"></label>
-<label>客户端 <select id="clientFilter"><option value="">全部</option></select></label>
-<label>模型 <select id="modelFilter"><option value="">全部</option></select></label>
-<button id="apply">应用筛选</button></div>
-<section class="cards" id="cards"></section>
-<section class="panel"><h2>每日用量</h2><canvas id="chart" width="1100" height="220"></canvas></section>
-<div class="grid">
-<section class="panel"><h2>按模型</h2><div id="byModel"></div></section>
-<section class="panel"><h2>按客户端</h2><div id="byClient"></div></section>
+<div style="margin-bottom:16px"><label for="raw">Token 用量 JSON</label>
+<textarea id="raw" class="mono" placeholder='{"meta": {...}, "summary": {...}, "contributions": [...]}'></textarea>
+<p class="hint">提示：按 Ctrl+Enter（Mac 上为 Cmd+Enter）解析</p></div>
+<div class="error" id="error" role="alert" hidden></div>
+<div class="row"><button class="btn" id="parse">解析 JSON</button>
+<button class="btn outline" id="sample">加载示例数据</button></div>
+<div class="panel howto"><h3>如何获取你的数据</h3><ol>
+<li>运行 graph 命令：<code>tokens graph</code>，或用 <code>tokens import 文件.csv</code> 导入其他格式</li>
+<li>把导出文件拖到上方，或复制 JSON 输出并粘贴到上方</li>
+<li>数据只保存在浏览器本地存储里，不会提交到排行榜</li></ol></div>
 </div>
-<section class="panel"><h2>活跃热力图</h2><div class="heat" id="heat"></div><p class="muted">每格一天，颜色越亮用量越高。</p></section>
-<section class="panel"><h2>明细</h2><div style="overflow:auto"><table id="table"></table></div></section>
-<p class="muted">数据只保存在你浏览器的本地存储里。CLI 版：<code>tokens import 文件1.json 文件2.csv --output out.csv</code>，同样自动识别格式并合并。</p>
-</main>
+<div id="loaded" class="loaded" hidden>
+<section class="panel summary"><div class="line">
+<span class="muted">数据已加载：</span><span class="mono semibold" id="range"></span>
+<span class="divider">|</span><span class="mono semibold primary" id="costTotal"></span>
+<span class="divider">|</span><span class="muted" id="activeDays"></span>
+<button class="btn outline mlauto" id="reset">加载其他数据</button></div></section>
+<section class="graphcard">
+<div class="controls" id="controls"></div>
+<div class="graphscroll"><div class="months" id="months"></div><div class="heat" id="heat"></div></div>
+<div class="legend">少 <i style="background:var(--graph-empty)"></i><i style="background:var(--grade1)"></i><i style="background:var(--grade2)"></i><i style="background:var(--grade3)"></i><i style="background:var(--grade4)"></i> 多
+<span class="mlauto mono" id="graphTotal"></span></div>
+</section>
+<section class="panel summary" id="breakdown" hidden></section>
+<section class="stats" id="stats"></section>
+<div class="row">
+<label style="margin:0">开始 <input type="date" id="from"></label>
+<label style="margin:0">结束 <input type="date" id="to"></label>
+<button class="btn outline" id="apply">应用筛选</button>
+<button class="btn outline" id="exportCsv">导出 CSV</button>
+<button class="btn outline" id="exportJson">导出 JSON</button>
+<button class="btn outline" id="more">继续导入文件</button>
+<span class="muted" id="msg"></span></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px">
+<section class="stats"><h3>按模型</h3><div id="byModel"></div></section>
+<section class="stats"><h3>按客户端</h3><div id="byClient"></div></section></div>
+<section class="stats"><h3>明细</h3><div style="overflow:auto"><table id="table"></table></div></section>
+</div>
+</div></main>
+<footer>Tokens 个人版 · 基于 missuo/tokens · 本地处理，不上传</footer>
 <script>
+"use strict";
+
 "use strict";
 const $=id=>document.getElementById(id);
 let records=[];
@@ -177,45 +305,114 @@ async function parseFile(name,bytes){
  const t=text.trimStart();
  if(t.startsWith("{")||t.startsWith("["))return collect(JSON.parse(text));
  return parseDelimited(text,text.split("\n")[0].includes("\t")?"\t":",")}
-function fmt(n){return Math.round(n).toLocaleString("zh-CN")}
-function filtered(){const from=$("from").value,to=$("to").value,c=$("clientFilter").value,m=$("modelFilter").value;
- return records.filter(r=>(!from||r.date>=from)&&(!to||r.date<=to)&&(!c||r.client===c)&&(!m||r.model===m))}
-function groupBy(rows,key){const map=new Map();
- rows.forEach(r=>{const k=r[key];const g=map.get(k)||{name:k,total:0,cost:0,count:0};
-  g.total+=r.total;g.cost+=r.cost;g.count++;map.set(k,g)});
- return[...map.values()].sort((a,b)=>b.total-a.total)}
+const fmt=n=>Math.round(n).toLocaleString("zh-CN");
+const money=n=>"$"+n.toLocaleString("zh-CN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const compact=n=>n>=1e9?(n/1e9).toFixed(2)+"B":n>=1e6?(n/1e6).toFixed(2)+"M":n>=1e3?(n/1e3).toFixed(1)+"K":fmt(n);
+let yearFilter="",clientFilter="",selectedDate=null;
+function filtered(){const from=$("from").value,to=$("to").value;
+ return records.filter(r=>(!from||r.date>=from)&&(!to||r.date<=to)
+  &&(!yearFilter||r.date.startsWith(yearFilter))&&(!clientFilter||r.client===clientFilter))}
+function groupBy(rows,key){const m=new Map();
+ rows.forEach(r=>{const g=m.get(r[key])||{name:r[key],total:0,cost:0,count:0};
+  g.total+=r.total;g.cost+=r.cost;g.count++;m.set(r[key],g)});
+ return[...m.values()].sort((a,b)=>b.total-a.total)}
+function streaks(days){const set=new Set(days);let longest=0,run=0;
+ const sorted=[...set].sort();let prev=null;
+ for(const d of sorted){const t=Date.parse(d);
+  run=prev!==null&&t-prev===864e5?run+1:1;longest=Math.max(longest,run);prev=t}
+ let current=0;let t=Date.now();t-=t%864e5;
+ if(!set.has(new Date(t).toISOString().slice(0,10)))t-=864e5;
+ while(set.has(new Date(t).toISOString().slice(0,10))){current++;t-=864e5}
+ return{current,longest}}
 function renderList(el,groups){const max=Math.max(1,...groups.map(g=>g.total));
- el.innerHTML=groups.length?groups.map(g=>`<p><b>${g.name}</b> · ${fmt(g.total)} tokens · $${g.cost.toFixed(2)} · ${g.count} 条</p><div class="bar"><i style="width:${g.total/max*100}%"></i></div>`).join(""):'<p class="muted">暂无数据</p>'}
-function render(){const rows=filtered();
- const total=rows.reduce((a,r)=>a+r.total,0),cost=rows.reduce((a,r)=>a+r.cost,0),
- days=new Set(rows.map(r=>r.date)).size,
- input=rows.reduce((a,r)=>a+r.input,0),output=rows.reduce((a,r)=>a+r.output,0);
- $("cards").innerHTML=[["总 tokens",fmt(total)],["总费用","$"+cost.toFixed(2)],["活跃天数",days],
- ["记录数",rows.length],["输入 tokens",fmt(input)],["输出 tokens",fmt(output)],
- ["日均 tokens",days?fmt(total/days):"0"],["模型数",new Set(rows.map(r=>r.model)).size]]
- .map(([k,v])=>`<div class="card"><small>${k}</small><strong>${v}</strong></div>`).join("");
- const byDay=groupBy(rows,"date").sort((a,b)=>a.name.localeCompare(b.name));
- const ctx=$("chart").getContext("2d");ctx.clearRect(0,0,1100,220);
- if(byDay.length){const max=Math.max(...byDay.map(d=>d.total));const w=Math.max(3,1060/byDay.length-4);
-  byDay.forEach((d,i)=>{const h=d.total/max*180;ctx.fillStyle="#7dd3a8";
-   ctx.fillRect(20+i*(w+4),200-h,w,h);ctx.fillStyle="#9aa3b2";ctx.font="11px sans-serif";
-   if(byDay.length<=31||i%Math.ceil(byDay.length/15)===0)ctx.fillText(d.name.slice(5),20+i*(w+4),216)})}
- renderList($("byModel"),groupBy(rows,"model"));renderList($("byClient"),groupBy(rows,"client"));
- const maxDay=Math.max(1,...byDay.map(d=>d.total));
- $("heat").innerHTML=byDay.map(d=>`<i title="${d.name} ${fmt(d.total)}" style="background:rgba(125,211,168,${0.15+0.85*d.total/maxDay})"></i>`).join("");
+ el.innerHTML=groups.length?groups.map(g=>
+ `<p style="margin:0;font-size:14px"><b>${g.name}</b> <span class="muted">· ${compact(g.total)} tokens · ${money(g.cost)} · ${g.count} 条</span></p><div class="bar"><i style="width:${g.total/max*100}%"></i></div>`).join("")
+ :'<p class="muted">暂无数据</p>'}
+function render(){
+ const has=records.length>0;
+ $("empty").hidden=has;$("loaded").hidden=!has;
+ if(!has)return;
+ const rows=filtered();
+ const dates=records.map(r=>r.date).sort();
+ $("range").textContent=dates[0]+" - "+dates[dates.length-1];
+ const totalCost=rows.reduce((a,r)=>a+r.cost,0);
+ const totalTokens=rows.reduce((a,r)=>a+r.total,0);
+ const active=new Set(rows.map(r=>r.date));
+ $("costTotal").textContent="总计 "+money(totalCost);
+ $("activeDays").textContent=active.size+" 个活跃日";
+ // controls: year + client chips, like GraphControls
+ const years=[...new Set(records.map(r=>r.date.slice(0,4)))].sort();
+ const clients=[...new Set(records.map(r=>r.client))].sort();
+ $("controls").innerHTML=
+  `<button class="chip ${!yearFilter?"on":""}" data-year="">全部年份</button>`+
+  years.map(y=>`<button class="chip ${yearFilter===y?"on":""}" data-year="${y}">${y}</button>`).join("")+
+  `<span class="divider">|</span><button class="chip ${!clientFilter?"on":""}" data-client="">全部客户端</button>`+
+  clients.map(c=>`<button class="chip ${clientFilter===c?"on":""}" data-client="${c}">${c}</button>`).join("");
+ $("controls").querySelectorAll("[data-year]").forEach(b=>b.onclick=()=>{yearFilter=b.dataset.year;render()});
+ $("controls").querySelectorAll("[data-client]").forEach(b=>b.onclick=()=>{clientFilter=b.dataset.client;render()});
+ // contribution graph: full year(s) calendar, weeks as columns
+ const byDay=new Map();rows.forEach(r=>byDay.set(r.date,(byDay.get(r.date)||0)+r.total));
+ const maxDay=Math.max(1,...byDay.values());
+ const year=yearFilter||dates[dates.length-1].slice(0,4);
+ const start=new Date(Date.UTC(+year,0,1));start.setUTCDate(start.getUTCDate()-start.getUTCDay());
+ const end=new Date(Date.UTC(+year,11,31));
+ let cells="",months="",lastMonth=-1,col=0;
+ for(let d=new Date(start);d<=end;d.setUTCDate(d.getUTCDate()+1)){
+  const iso=d.toISOString().slice(0,10);const v=byDay.get(iso)||0;
+  const inYear=iso.startsWith(year);
+  const grade=!v?0:v/maxDay>.75?4:v/maxDay>.5?3:v/maxDay>.25?2:1;
+  cells+=`<i data-date="${iso}" title="${iso} · ${fmt(v)} tokens" style="opacity:${inYear?1:.25};background:${grade?"var(--grade"+grade+")":"var(--graph-empty)"}"></i>`;
+  if(d.getUTCDay()===0){const m=d.getUTCMonth();
+   months+=`<span style="width:16px;flex:none">${inYear&&m!==lastMonth?(m+1)+"月":""}</span>`;
+   if(inYear)lastMonth=m;col++}}
+ $("months").innerHTML=months;$("heat").innerHTML=cells;
+ $("heat").querySelectorAll("i").forEach(c=>c.onclick=()=>{
+  selectedDate=selectedDate===c.dataset.date?null:c.dataset.date;render()});
+ $("graphTotal").textContent=compact(totalTokens)+" tokens";
+ // breakdown of selected day
+ const bd=$("breakdown");
+ if(selectedDate){const dayRows=rows.filter(r=>r.date===selectedDate);
+  bd.hidden=false;
+  bd.innerHTML=`<div class="line"><span class="semibold">${selectedDate}</span>
+   <span class="divider">|</span><span class="mono">${fmt(dayRows.reduce((a,r)=>a+r.total,0))} tokens</span>
+   <span class="divider">|</span><span class="mono primary">${money(dayRows.reduce((a,r)=>a+r.cost,0))}</span>
+   <button class="btn outline mlauto" id="closeBd">关闭</button></div>`+
+   (dayRows.length?`<table style="margin-top:12px"><tr><th>客户端</th><th>模型</th><th>输入</th><th>输出</th><th>缓存读</th><th>缓存写</th><th>推理</th><th>总计</th><th>费用</th></tr>`+
+   dayRows.map(r=>`<tr><td>${r.client}</td><td>${r.model}</td><td class="mono">${fmt(r.input)}</td><td class="mono">${fmt(r.output)}</td><td class="mono">${fmt(r.cacheRead)}</td><td class="mono">${fmt(r.cacheWrite)}</td><td class="mono">${fmt(r.reasoning)}</td><td class="mono">${fmt(r.total)}</td><td class="mono">${money(r.cost)}</td></tr>`).join("")+"</table>"
+   :'<p class="muted" style="margin:12px 0 0">这一天没有记录</p>');
+  $("closeBd").onclick=()=>{selectedDate=null;render()}}
+ else bd.hidden=true;
+ // stats panel, same items/order as original StatsPanel
+ const span=dates.length?Math.round((Date.parse(dates[dates.length-1])-Date.parse(dates[0]))/864e5)+1:0;
+ const st=streaks([...active]);
+ const best=[...byDay.entries()].sort((a,b)=>b[1]-a[1])[0];
+ const models=new Set(rows.map(r=>r.model));
+ const item=(label,value,sub,hl)=>`<div class="stat"><small>${label}</small><strong class="${hl?"hl":""}">${value}</strong>${sub?`<span>${sub}</span>`:""}</div>`;
+ $("stats").innerHTML="<h3>统计</h3><div class=\"statgrid\">"+
+  item("总费用",money(totalCost),"",true)+
+  item("总 Tokens",compact(totalTokens))+
+  item("活跃天数",active.size+" / "+span)+
+  item("日均费用",money(active.size?totalCost/active.size:0))+
+  item("当前连续",st.current+" 天")+
+  item("最长连续",st.longest+" 天")+
+  (best?item("最佳一天",best[0],compact(best[1])+" tokens"):"")+
+  item("模型数",models.size)+
+  "</div>"+
+  `<div class="badges"><span>客户端</span>${clients.map(c=>`<span class="badge">${c}</span>`).join("")}</div>`;
+ renderList($("byModel"),groupBy(rows,"model"));
+ renderList($("byClient"),groupBy(rows,"client"));
  const sorted=[...rows].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,200);
  $("table").innerHTML="<tr><th>日期</th><th>客户端</th><th>模型</th><th>输入</th><th>输出</th><th>缓存读</th><th>缓存写</th><th>推理</th><th>总计</th><th>费用</th></tr>"+
-  sorted.map(r=>`<tr><td>${r.date}</td><td>${r.client}</td><td>${r.model}</td><td>${fmt(r.input)}</td><td>${fmt(r.output)}</td><td>${fmt(r.cacheRead)}</td><td>${fmt(r.cacheWrite)}</td><td>${fmt(r.reasoning)}</td><td>${fmt(r.total)}</td><td>$${r.cost.toFixed(4)}</td></tr>`).join("");
- const fill=(id,vals)=>{const el=$(id),cur=el.value;
-  el.innerHTML='<option value="">全部</option>'+vals.map(v=>`<option>${v}</option>`).join("");el.value=cur};
- fill("clientFilter",[...new Set(records.map(r=>r.client))].sort());
- fill("modelFilter",[...new Set(records.map(r=>r.model))].sort())}
+  sorted.map(r=>`<tr><td class="mono">${r.date}</td><td>${r.client}</td><td>${r.model}</td><td class="mono">${fmt(r.input)}</td><td class="mono">${fmt(r.output)}</td><td class="mono">${fmt(r.cacheRead)}</td><td class="mono">${fmt(r.cacheWrite)}</td><td class="mono">${fmt(r.reasoning)}</td><td class="mono">${fmt(r.total)}</td><td class="mono">${money(r.cost)}</td></tr>`).join("")}
 function save(){localStorage.setItem("tokens-personal",JSON.stringify(records));render()}
+function showError(text){const e=$("error");e.hidden=!text;e.textContent=text||""}
 async function importFiles(fileList){let added=0;const errors=[];
  for(const file of fileList){try{const rows=await parseFile(file.name,new Uint8Array(await file.arrayBuffer()));
-  records=records.concat(rows);added+=rows.length}catch(e){errors.push(file.name+": "+e.message)}}
- $("msg").textContent=added?`已导入 ${added} 条记录`:"没有导入到记录";
- if(errors.length)$("msg").textContent+="；失败："+errors.join("；");
+  records=records.concat(rows);added+=rows.length}catch(err){errors.push(file.name+": "+err.message)}}
+ if(errors.length)showError("导入失败："+errors.join("；"));
+ else if(!added)showError("没有从文件里读到用量记录，请检查字段（日期 + tokens/费用）");
+ else showError("");
+ const m=$("msg");if(m)m.textContent=added?"已导入 "+added+" 条记录":"";
  save()}
 const drop=$("drop"),fileInput=$("file");
 drop.onclick=()=>fileInput.click();
@@ -224,22 +421,42 @@ fileInput.onchange=()=>importFiles(fileInput.files);
 ["dragover","dragenter"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over")}));
 ["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over")}));
 drop.addEventListener("drop",e=>importFiles(e.dataTransfer.files));
+document.addEventListener("dragover",e=>e.preventDefault());
+document.addEventListener("drop",e=>{e.preventDefault();if(e.dataTransfer.files.length)importFiles(e.dataTransfer.files)});
+function parseRaw(){const text=$("raw").value.trim();
+ if(!text){showError("请输入 JSON 数据");return}
+ try{const rows=collect(JSON.parse(text));
+  if(!rows.length){showError("数据格式无效。需要包含日期与 tokens/费用的记录，或 TokenContributionData 结构。");return}
+  records=records.concat(rows);showError("");save()}
+ catch(err){showError("JSON 无效："+err.message)}}
+$("parse").onclick=parseRaw;
+$("raw").addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();parseRaw()}});
+$("sample").onclick=()=>{const models=[["codex","gpt-6.2-astra"],["claude","claude-sonnet-5"],["gemini","gemini-3.6-flash"]];
+ for(let d=0;d<365;d++){const date=new Date(Date.now()-(364-d)*864e5).toISOString().slice(0,10);
+  if(Math.random()<.25)continue;
+  models.forEach(([client,model],i)=>{if(Math.random()<.3)return;
+   const input=Math.round(20000+Math.random()*180000*(i+1));
+   const r={date,client,model,input,output:Math.round(input*.18),cacheRead:Math.round(input*.4),
+    cacheWrite:Math.round(input*.05),reasoning:Math.round(input*.08),total:0,cost:input/1e6*(2+i)};
+   r.total=r.input+r.output+r.cacheRead+r.cacheWrite+r.reasoning;records.push(r)})}
+ showError("");save()};
+$("reset").onclick=()=>{records=[];selectedDate=null;yearFilter="";clientFilter="";save()};
 $("apply").onclick=render;
-$("clear").onclick=()=>{records=[];save();$("msg").textContent="已清空"};
+$("more").onclick=()=>fileInput.click();
 function download(name,text,type){const a=document.createElement("a");
  a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
-$("exportCsv").onclick=()=>{const rows=filtered();
- download("tokens-personal.csv","date,client,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,total_tokens,cost\n"+
- rows.map(r=>[r.date,r.client,r.model,r.input,r.output,r.cacheRead,r.cacheWrite,r.reasoning,r.total,r.cost].join(",")).join("\n"),"text/csv")};
+$("exportCsv").onclick=()=>download("tokens-personal.csv",
+ "date,client,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,reasoning_tokens,total_tokens,cost\n"+
+ filtered().map(r=>[r.date,r.client,r.model,r.input,r.output,r.cacheRead,r.cacheWrite,r.reasoning,r.total,r.cost].join(",")).join("\n"),"text/csv");
 $("exportJson").onclick=()=>download("tokens-personal.json",JSON.stringify(filtered(),null,2),"application/json");
-$("sample").onclick=()=>{const models=[["codex","gpt-6.2-astra"],["claude","claude-sonnet-5"],["gemini","gemini-3.6-flash"]];
- for(let d=0;d<30;d++){const date=new Date(Date.now()-(29-d)*864e5).toISOString().slice(0,10);
-  models.forEach(([client,model],i)=>{const input=Math.round(20000+Math.random()*180000*(i+1));
-   records.push({date,client,model,input,output:Math.round(input*0.18),cacheRead:Math.round(input*0.4),
-   cacheWrite:Math.round(input*0.05),reasoning:Math.round(input*0.08),
-   total:0,cost:input/1e6*(2+i)});const r=records[records.length-1];
-   r.total=r.input+r.output+r.cacheRead+r.cacheWrite+r.reasoning})}
- $("msg").textContent="已载入示例数据";save()};
+// theme toggle, same as original Navigation
+const sun='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const moon='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+function applyTheme(dark){document.documentElement.classList.toggle("dark",dark);
+ $("theme").innerHTML=dark?moon:sun;localStorage.setItem("tokens-theme",dark?"dark":"light")}
+applyTheme(localStorage.getItem("tokens-theme")==="dark"||
+ (!localStorage.getItem("tokens-theme")&&matchMedia("(prefers-color-scheme: dark)").matches));
+$("theme").onclick=()=>applyTheme(!document.documentElement.classList.contains("dark"));
 render();
 </script>
 </body></html>

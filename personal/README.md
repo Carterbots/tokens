@@ -1,6 +1,6 @@
 # Tokens 个人统计（个人版）
 
-这是 missuo/tokens 的个人版 fork：不做排行榜、不上传数据，只统计自己的 AI token 用量。
+这是 missuo/tokens 的个人版 fork：不做排行榜、不上传数据，只统计自己的 AI token 用量。UI 与原项目保持一致（导航、配色、卡片、贡献图、统计面板均沿用原设计），只增加多格式导入。原项目网页的本地查看器（`web/src/app/local`）也已接入同样的导入：`web/src/lib/personal-import.ts` + DataInput 的「导入文件」按钮与拖拽，界面组件不变。
 
 ## 网页版（推荐）
 

@@ -186,6 +186,7 @@ const messages = {
       jsonLabel: "Token 用量 JSON",
       hint: "提示：按 Ctrl+Enter（Mac 上为 Cmd+Enter）解析",
       parse: "解析 JSON",
+      importFiles: "导入文件（JSON/CSV/XLSX/ZIP…）",
       loadSample: "加载示例数据",
       howToTitle: "如何获取你的数据",
       howToInstall: "安装 tokens：{command}",

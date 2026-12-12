@@ -186,6 +186,7 @@ const messages = {
       jsonLabel: "Token 使用量 JSON",
       hint: "ヒント：Ctrl+Enter（Mac では Cmd+Enter）で解析します",
       parse: "JSON を解析",
+      importFiles: "ファイルをインポート (JSON/CSV/XLSX/ZIP…)",
       loadSample: "サンプルデータを読み込む",
       howToTitle: "データを取得する方法",
       howToInstall: "tokens をインストールします：{command}",

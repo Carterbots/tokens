@@ -194,6 +194,7 @@ const messages = {
       jsonLabel: "Token usage JSON",
       hint: "Tip: Press Ctrl+Enter (Cmd+Enter on Mac) to parse",
       parse: "Parse JSON",
+      importFiles: "Import Files (JSON/CSV/XLSX/ZIP…)",
       loadSample: "Load Sample Data",
       howToTitle: "How to get your data",
       howToInstall: "Install tokens: {command}",
